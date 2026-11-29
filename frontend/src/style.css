@@ -1,29 +1,45 @@
 @import "tailwindcss";
 
-.trial-guide { position: fixed; z-index: 45; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); width: min(440px, calc(100vw - 32px)); max-height: min(72dvh, 650px); overflow: auto; border: 1px solid #cbd6e5; border-radius: 14px; background: #fff; box-shadow: 0 18px 55px #111c3330; color: #17243a; }
-.trial-guide-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 16px; border-bottom: 1px solid #e5ebf3; background: #f7f9fc; }
+.playground-layout.has-trial-guide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 350px); gap: 24px; align-items: start; width: min(1600px, 100%); margin: 0 auto; padding: 16px 28px 28px; }
+.playground-main { grid-column: 1; grid-row: 1; min-width: 0; }
+.playground-layout.has-trial-guide .app-page { width: 100%; margin-inline: 0; }
+.handoff-gate { display: grid; min-height: 100dvh; place-items: center; padding: 24px; background: #f5f7fa; }
+.handoff-gate-card { width: min(100%, 520px); padding: 26px; border: 1px solid #dce3ee; border-radius: 12px; background: #fff; box-shadow: 0 12px 34px #17243a12; }
+.handoff-gate-card img { margin-bottom: 16px; }
+.handoff-gate-card h1 { margin: 0 0 8px; color: #17243a; font-size: clamp(20px, 4vw, 26px); line-height: 1.3; }
+.handoff-gate-card p { color: #59677c; font-size: 14px; line-height: 1.6; }
+.pay-disabled-reason { max-width: 620px; margin: 10px 0 0; color: #504a50; font-size: 13px; line-height: 1.55; }
+.pay-disabled-reason .text-button { margin-left: 5px; color: #29263b; text-decoration: underline; text-underline-offset: 3px; }
+.trial-guide { grid-column: 2; grid-row: 1; position: static; z-index: auto; width: 100%; max-height: none; overflow: visible; margin-top: 16px; border: 1px solid #dfd3b8; border-radius: 12px; background: #fffaf0; box-shadow: 0 8px 24px #29263b12; color: #29263b; }
+.trial-guide-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 16px; border-bottom: 1px solid #e9dfca; border-radius: 12px 12px 0 0; background: #f8f1df; }
 .trial-guide-heading > div { display: grid; gap: 2px; }
-.trial-guide-kicker { color: #59677c; font-size: 11px; font-weight: 650; }
-.trial-guide-heading strong { color: #111c33; font-size: 13px; }
-.trial-guide-collapse { min-height: 36px; padding: 6px 10px; border: 1px solid #dce3ee; border-radius: 6px; background: white; color: #2455cb; font-size: 12px; font-weight: 650; }
+.trial-guide-kicker { color: #504a50; font-size: 11px; font-weight: 650; }
+.trial-guide-heading strong { color: #29263b; font-size: 13px; }
+.trial-guide-collapse { min-height: 36px; padding: 6px 10px; border: 1px solid #d8cba9; border-radius: 6px; background: #fffdf8; color: #29263b; font-size: 12px; font-weight: 650; }
 .trial-guide-body { padding: 15px 16px 14px; }
-.trial-guide-step h2 { margin: 0 0 7px; color: #111c33; font-size: 17px; line-height: 1.3; }
-.trial-guide-step p { margin: 0; color: #344258; font-size: 14px; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
-.trial-guide-help { margin-top: 14px; padding: 10px 11px; border: 1px solid #e1e7ef; border-radius: 7px; background: #fafbfd; font-size: 12px; }
-.trial-guide-help summary { cursor: pointer; color: #344258; font-weight: 650; }
-.trial-guide-help ul { margin: 9px 0; padding-left: 20px; color: #59677c; line-height: 1.55; }
-.trial-guide-help a { display: inline-block; min-height: 36px; padding-top: 8px; font-weight: 650; }
+.trial-guide-step h2 { margin: 0 0 7px; color: #29263b; font-size: 17px; line-height: 1.3; }
+.trial-guide-step p { margin: 0; color: #504a50; font-size: 14px; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
+.trial-guide-help { margin-top: 14px; padding: 10px 11px; border: 1px solid #e9dfca; border-radius: 7px; background: #fffdf8; font-size: 12px; }
+.trial-guide-help summary { cursor: pointer; color: #29263b; font-weight: 650; }
+.trial-guide-help ul { margin: 9px 0; padding-left: 20px; color: #504a50; line-height: 1.55; }
+.trial-guide-text-action { min-height: 36px; padding: 6px 0; border: 0; background: transparent; color: #29263b; font-size: 12px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .trial-guide-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
 .trial-guide-actions .primary-button, .trial-guide-actions .secondary-button { min-height: 40px; }
-.trial-guide-end { color: #59677c; font-size: 12px; }
-.trial-guide-return { flex-basis: 100%; min-height: 40px; display: flex; align-items: center; justify-content: center; border: 1px solid #cbd6e5; border-radius: 6px; color: #1e355d; font-size: 13px; font-weight: 650; text-decoration: none; }
-.trial-guide-return:hover { background: #f0f4fb; }
-.trial-guide-note { margin: 11px 0 0; color: #59677c; font-size: 11px; line-height: 1.45; }
-.trial-guide.is-collapsed { width: min(320px, calc(100vw - 32px)); }
-@media (max-width: 600px) {
-  .trial-guide { right: max(8px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); width: calc(100vw - 16px); max-height: min(68dvh, 540px); }
-  .trial-guide.is-collapsed { width: min(320px, calc(100vw - 16px)); }
-  .trial-guide-body { padding: 13px 14px max(14px, env(safe-area-inset-bottom)); }
+.trial-guide .primary-button { border-color: #29263b; background: #29263b; color: #fffaf0; box-shadow: none; }
+.trial-guide .primary-button:hover { border-color: #403b52; background: #403b52; }
+.trial-guide .secondary-button { border-color: #d8cba9; background: #fffdf8; color: #29263b; }
+.trial-guide .secondary-button:hover { border-color: #b8aa89; background: #f8f1df; }
+.trial-guide-end { color: #504a50; font-size: 12px; }
+.trial-guide-return { flex-basis: 100%; min-height: 42px; display: flex; align-items: center; justify-content: center; border: 1px solid #29263b; border-radius: 6px; background: #29263b; color: #fffaf0; font-size: 13px; font-weight: 650; }
+.trial-guide-return:hover { background: #403b52; }
+.trial-guide-note { margin: 11px 0 0; color: #504a50; font-size: 11px; line-height: 1.45; }
+.trial-guide.is-collapsed { width: 100%; }
+@media (max-width: 900px) {
+  .playground-layout.has-trial-guide { grid-template-columns: minmax(0, 1fr); grid-template-areas: "guide" "app"; gap: 10px; padding: 10px 16px 24px; }
+  .playground-main { grid-area: app; }
+  .trial-guide { grid-area: guide; margin-top: 2px; }
+  .playground-layout.has-trial-guide .app-page { width: 100%; }
+  .trial-guide-body { padding: 13px 14px; }
   .trial-guide-step h2 { font-size: 16px; }
   .trial-guide-step p { font-size: 13px; }
 }
@@ -98,6 +114,7 @@
   .connect-button:hover, .secondary-button:hover { background: #f0f4fb; border-color: #8fa5c3; }
   .primary-button { @apply border border-blue bg-blue text-white shadow-sm; }
   .primary-button:hover { background: #1c46b0; border-color: #1c46b0; }
+  .primary-button:disabled, .primary-button:disabled:hover { border-color: #b9b2a5; background: #e7e1d5; color: #504a50; box-shadow: none; opacity: 1; }
   .primary-button span { font-size: 16px; }
   .connected-account { display: flex; align-items: center; gap: 4px; min-width: 0; }
   .connected-account > div { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; }

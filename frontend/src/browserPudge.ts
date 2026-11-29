@@ -280,7 +280,16 @@ async function retryFunds(pocket: string, rpc = httpRpc, signal?: AbortSignal) {
 type DisplayCheckpoint = NonNullable<PocketState['fundTip']>;
 const publicSnapshots = new Map<string, PocketState>();
 
-async function unchangedPublicSnapshot(pocket: string, previous: PocketState, rpc: typeof httpRpc, signal: AbortSignal) {
+export function pocketSnapshotCacheKey(pocket: string) {
+  return pocket.toLowerCase();
+}
+
+export function canReuseUnchangedPocketSnapshot(onPolicy: boolean, signal: AbortSignal | undefined, hasJournal: boolean) {
+  return Boolean(onPolicy && signal && !signal.aborted && !hasJournal);
+}
+
+export async function revalidateUnchangedPocketSnapshot(pocket: string, previous: PocketState, rpc: typeof httpRpc, signal: AbortSignal) {
+  signal.throwIfAborted();
   const prior = previous.fundTip!;
   const [indexed, node, canonical] = await Promise.all([
     rpc<DisplayCheckpoint>('get_indexer_tip'),
@@ -291,6 +300,7 @@ async function unchangedPublicSnapshot(pocket: string, previous: PocketState, rp
       !/^0x[0-9a-f]+$/.test(indexed.block_number) || !/^0x[0-9a-f]{64}$/.test(indexed.block_hash) ||
       !/^0x[0-9a-f]+$/.test(node.number) || !/^0x[0-9a-f]{64}$/.test(node.hash) ||
       BigInt(indexed.block_number) < BigInt(prior.block_number)) return;
+  signal.throwIfAborted();
   const indexerLag = BigInt(node.number) - BigInt(indexed.block_number);
   if (indexerLag < 0n || indexerLag > 64n || (indexerLag === 0n && node.hash !== indexed.block_hash)) return;
   // The canonical hash above revalidates the historical indexed observation.
@@ -333,13 +343,17 @@ export async function browserState(pocket?: string, actor?: string, onPolicy?: (
     }] : [], discovery: discovered.flatMap(({ role, pocket, closed }) => role === 'public' ? [] : [{ role, pocket, closed, verifiedAt: Date.now() }]) };
   }
   const rpc: typeof httpRpc = (method, params, purpose) => httpRpc(method, params, purpose, signal);
-  const canReuse = Boolean(onPolicy && signal && !actor && !entries(pocket).length);
-  const previous = canReuse ? publicSnapshots.get(pocket) : undefined;
+  // This cache contains only verified public state for open Pockets. Closed
+  // Pocket owner attribution is actor-specific and is deliberately not cached.
+  const cacheKey = pocketSnapshotCacheKey(pocket);
+  const journalAtStart = entries(pocket);
+  const canReuse = canReuseUnchangedPocketSnapshot(Boolean(onPolicy), signal, journalAtStart.length > 0);
+  const previous = canReuse ? publicSnapshots.get(cacheKey) : undefined;
   if (previous && signal) {
     try {
-      const unchanged = await unchangedPublicSnapshot(pocket, previous, rpc, signal);
+      const unchanged = await revalidateUnchangedPocketSnapshot(pocket, previous, rpc, signal);
       if (unchanged && !entries(pocket).length) {
-        publicSnapshots.set(pocket, unchanged);
+        publicSnapshots.set(cacheKey, unchanged);
         return unchanged;
       }
     } catch {
@@ -385,9 +399,9 @@ export async function browserState(pocket?: string, actor?: string, onPolicy?: (
       operation: entry.operation || 'pay', created: entry.created,
     })),
   };
-  if (canReuse && !journal.length && policy.indexedTip.block_hash === fundTip.block_hash) {
+  if (canReuse && !policy.closed && !journal.length && policy.indexedTip.block_hash === fundTip.block_hash) {
     if (publicSnapshots.size >= 8) publicSnapshots.delete(publicSnapshots.keys().next().value!);
-    publicSnapshots.set(pocket, result);
+    publicSnapshots.set(cacheKey, result);
   }
   return result;
 }

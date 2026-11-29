@@ -1,8 +1,21 @@
 import assert from 'node:assert/strict';
 import { formatCkb } from './amount.ts';
-import { minimumProtectedFundingShannons, REQUIRED_PROTECTED_CHANGE_RESERVE_SHANNONS } from './funding.ts';
+import { minimumProtectedFundingShannons, paymentDisabledReason, REQUIRED_PROTECTED_CHANGE_RESERVE_SHANNONS } from './funding.ts';
 
 assert.equal(formatCkb(REQUIRED_PROTECTED_CHANGE_RESERVE_SHANNONS), '73');
 assert.equal(formatCkb(minimumProtectedFundingShannons('60000000000')), '673');
 assert.equal(minimumProtectedFundingShannons('60000000000') < 1000n * 100_000_000n, true);
+const accepted = { readOnly: false, prepareOnly: false, browserMode: true, networkMode: 'pudge-browser', stale: false, unresolved: false, fundStatus: 'verified', hasFunds: true, availableShannons: '18300000000' };
+assert.equal(paymentDisabledReason(accepted), null);
+assert.equal(paymentDisabledReason({ ...accepted, fundStatus: 'verifying' }), 'verifying-funds');
+assert.equal(paymentDisabledReason({ ...accepted, fundStatus: 'unavailable' }), 'funds-unavailable');
+assert.equal(paymentDisabledReason({ ...accepted, fundStatus: 'canonical' }), 'funds-not-canonical');
+assert.equal(paymentDisabledReason({ ...accepted, networkMode: 'local' }), 'unsupported-network');
+assert.equal(paymentDisabledReason({ ...accepted, readOnly: true }), 'read-only');
+assert.equal(paymentDisabledReason({ ...accepted, prepareOnly: true }), 'prepare-only');
+assert.equal(paymentDisabledReason({ ...accepted, stale: true }), 'stale-state');
+assert.equal(paymentDisabledReason({ ...accepted, unresolved: true }), 'unresolved-operation');
+assert.equal(paymentDisabledReason({ ...accepted, hasFunds: false }), 'no-funds');
+assert.equal(paymentDisabledReason({ ...accepted, availableShannons: '6099999999' }), 'insufficient-funds');
+assert.equal(paymentDisabledReason({ ...accepted, browserMode: false, networkMode: 'local', fundStatus: undefined }), null);
 console.log('Funding guidance computes the 73 CKB reserve and 673 CKB protected minimum without capping larger deposits');

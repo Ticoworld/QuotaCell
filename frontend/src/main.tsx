@@ -25,6 +25,8 @@ import { PocketPicker, pocketNameKey } from './PocketPicker';
 import { createPocketDraft, listPocketDrafts, pocketDraftIndexKey, removePocketDraft } from './drafts';
 import { clearPaymentIntent, paymentRequestFromIntent, readSavedPaymentIntent, type SavedPaymentIntent } from './paymentIntent';
 import { isTrialGuideData, TrialGuide, type TrialGuideData } from './TrialGuide';
+import { paymentDisabledReason } from './funding';
+import { initialHandoffStatus, validatedTrycoveReturnUrl, type HandoffStatus } from './playgroundHandoff';
 
 async function boundedPlaygroundStep<T>(work: Promise<T>, enabled: boolean): Promise<T> {
   if (!enabled) return work;
@@ -112,6 +114,8 @@ function App() {
   const [identity, setIdentity] = useState<WalletIdentity | null>(null);
   const [playgroundActive,setPlaygroundActive] = useState(false);
   const [trialGuide, setTrialGuide] = useState<{ launchId: string; guide: TrialGuideData } | null>(null);
+  const [handoffStatus, setHandoffStatus] = useState<HandoffStatus>(() => initialHandoffStatus(new URLSearchParams(window.location.search).get('trycove_handoff') === '1', Boolean(window.opener)));
+  const [handoffError, setHandoffError] = useState('');
   const readController = useRef<AbortController>();
   const refreshScope = useRef({ actor: identity?.publicKey.toLowerCase() ?? null, generation: 0 });
   useLayoutEffect(() => {
@@ -185,16 +189,22 @@ function App() {
         if(typeof data.privateKey!=='string'||typeof data.expiresAt!=='string'||!/^0x[0-9a-f]{64}$/i.test(data.pocket))throw new Error('Playground handoff is invalid.');
         const connected=await wallet.activatePlayground(data.privateKey,data.expiresAt);
         data.privateKey='';
-        setIdentity(connected);setPlaygroundActive(true);setIdentityError('');
+        setIdentity(connected);setPlaygroundActive(true);setIdentityError('');setHandoffStatus('active');setHandoffError('');
         window.history.replaceState(null,'',`${window.location.pathname}?${new URLSearchParams({pocket:data.pocket})}`);
         setSelectedPocketId(data.pocket.toLowerCase());
         activatedLaunchId=event.data.launchId;
         window.opener?.postMessage({type:'trycove-playground-activated',launchId:event.data.launchId},origin);
-      } catch {window.opener?.postMessage({type:'trycove-playground-failed',launchId:event.data.launchId},origin);setIdentityError(t('playgroundRestoreFailed'));}
+      } catch {window.opener?.postMessage({type:'trycove-playground-failed',launchId:event.data.launchId},origin);setIdentityError(t('playgroundRestoreFailed'));setHandoffStatus('failed');setHandoffError(t('handoffConnectionFailed'));}
     };
     window.addEventListener('message',receive);window.opener.postMessage({type:'trycove-playground-ready',version:1},origin);
     return()=>window.removeEventListener('message',receive);
   },[]);
+
+  useEffect(()=>{
+    if(handoffStatus!=='connecting')return;
+    const timeout=setTimeout(()=>{setHandoffStatus('failed');setHandoffError(t('handoffConnectionFailed'));},22000);
+    return()=>clearTimeout(timeout);
+  },[handoffStatus,t]);
 
   const refresh = useCallback(async (quiet = false) => {
     const actor = identity?.publicKey.toLowerCase() ?? null;
@@ -531,6 +541,17 @@ function App() {
   ));
   const fundsPending = browserMode && Boolean(state?.pocket) && (fundRead?.pocket !== state?.pocket || fundRead?.status !== 'verified');
   const actionsBlocked = Boolean(fundsPending || stateStale || state?.unresolved || clientTransactionUnresolved);
+  const payDisabledReason = state ? paymentDisabledReason({
+    readOnly: pudgeReadOnly,
+    prepareOnly: pudgePrepareOnly,
+    browserMode,
+    networkMode: state.networkMode,
+    stale: stateStale,
+    unresolved: Boolean(state.unresolved || clientTransactionUnresolved),
+    fundStatus: browserMode ? (fundRead && fundRead.pocket.toLowerCase() === state.pocket?.toLowerCase() ? fundRead.status : undefined) : 'verified',
+    hasFunds: Boolean(state.hasFund),
+    availableShannons: available,
+  }) : 'verifying-funds';
   const depositBlocked = Boolean(fundsPending || stateStale || clientTransactionUnresolved || state?.unresolved && !state.depositMayPrepare);
 
   const labelFor = (publicKey: string | undefined, fallback: string) => metadata[publicKey || '']?.name?.trim() || fallback;
@@ -1127,6 +1148,16 @@ function App() {
         </section>
   ) : null;
 
+  const trycoveReturnUrl = validatedTrycoveReturnUrl(new URLSearchParams(window.location.search).get('trycove_return'), import.meta.env.VITE_TRYCOVE_PLAYGROUND_ORIGIN);
+
+  if (handoffStatus === 'connecting' || handoffStatus === 'failed') return <main className="handoff-gate">
+    <section className="handoff-gate-card" role={handoffStatus === 'connecting' ? 'status' : 'alert'}>
+      <img src={brandLogo} width="38" height="35" alt=""/>
+      <h1>{handoffStatus === 'connecting' ? t('handoffConnecting') : t('handoffConnectionFailed')}</h1>
+      {handoffStatus === 'connecting' ? <p>{t('handoffConnectingDetail')}</p> : <><p>{handoffError || t('handoffConnectionFailed')}</p>{trycoveReturnUrl ? <button type="button" className="primary-button" onClick={() => window.location.assign(trycoveReturnUrl)}>{t('handoffReturn')}</button> : <button type="button" className="primary-button" onClick={() => window.opener?.focus()}>{t('handoffReturn')}</button>}</>}
+    </section>
+  </main>;
+
   return <>
     <header className="topbar sticky top-0 z-40 flex h-16 w-full items-center justify-between gap-3 border-b border-line bg-white/95 backdrop-blur"><a className="brand inline-flex shrink-0 items-center gap-2.5 text-lg font-bold text-navy no-underline" href="#home" aria-label={t('brand')}><img src={brandLogo} width="27" height="25" alt=""/><span>{t('brand')}</span></a>{playgroundActive&&<strong>Playground · Pudge test identity</strong>}
       <div className="topbar-controls flex min-w-0 items-center justify-end gap-1.5 sm:gap-3">
@@ -1139,8 +1170,7 @@ function App() {
 
     <Toaster position="top-right" theme="light" richColors closeButton visibleToasts={3} offset={72} toastOptions={{ className: 'quotacell-toast', duration: 5000 }}/>
 
-    {trialGuide && <TrialGuide key={trialGuide.launchId} guide={trialGuide.guide}/>}
-
+    <div className={`playground-layout${trialGuide ? ' has-trial-guide' : ''}`}><div className="playground-main">
     {import.meta.env.VITE_QUOTACELL_PLAYGROUND==='1' && !playgroundActive && <p className="mx-auto mt-4 w-[min(calc(100%-2rem),64rem)]">{t('playgroundRestore')}</p>}
     {identityError && <div className="wallet-connection-alert inline-alert mx-auto mt-4 w-[min(calc(100%-2rem),64rem)] rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-sm leading-5 text-red-800" role="alert">{identityError}</div>}
     {stateStale && !selectedPocketError && !showPocketList && <div className="stale-banner mx-auto mt-3 w-[min(calc(100%-2rem),64rem)] rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm leading-5 text-amber-900" role="status"><span>{t(waitingForIndex ? 'confirmedIndexing' : 'stateRefreshPaused')}</span><button className="secondary-button" disabled={refreshing} onClick={() => void refresh()}>{t('retry')}</button></div>}
@@ -1195,7 +1225,7 @@ function App() {
           <div className="delegate-focus-heading flex items-start justify-between gap-3"><div className="flex min-w-0 items-start gap-2.5"><span className={`permission-dot mt-2 size-2 shrink-0 rounded-full ${activeDelegate.enabled ? 'bg-emerald-600' : 'is-revoked bg-red-600'}`} aria-hidden="true"/><div className="min-w-0"><h2 className="m-0 text-lg font-semibold text-navy">{labelFor(activeDelegate.publicKey, role === 'alice' ? t('delegateOne') : t('delegateTwo'))}</h2>{descriptionFor(activeDelegate.publicKey) && <p className="mt-1 text-xs text-slate-600">{descriptionFor(activeDelegate.publicKey)}</p>}</div></div><span className={activeDelegate.enabled ? 'permission-status' : 'permission-status is-revoked'}>{activeDelegate.enabled ? t('active') : t('revoked')}</span></div>
           <div className="delegate-summary mt-5 grid grid-cols-2 gap-3 border-y border-slate-100 py-4 sm:grid-cols-3 sm:gap-4"><div className="min-w-0"><span className="text-xs font-medium text-slate-600">{t('remaining')}</span><strong className="my-1 block break-words text-xl font-semibold tabular-nums text-navy">{formatCkb(BigInt(activeDelegate.limit) > BigInt(activeDelegate.used) ? BigInt(activeDelegate.limit) - BigInt(activeDelegate.used) : 0n)} <i className="text-xs font-normal not-italic text-slate-500">CKB</i></strong><small className="text-[11px] leading-4 text-slate-500">{formatCkb(activeDelegate.used)} {t('usedOf')} {formatCkb(activeDelegate.limit)} CKB</small></div><div className="min-w-0"><span className="text-xs font-medium text-slate-600">{t('maxPayment')}</span><strong className="my-1 block break-words text-xl font-semibold tabular-nums text-navy">{formatCkb(activeDelegate.perPayment)} <i className="text-xs font-normal not-italic text-slate-500">CKB</i></strong><small className="text-[11px] leading-4 text-slate-500">{t('perPaymentHint')}</small></div><div className="col-span-2 min-w-0 border-t border-slate-100 pt-3 sm:col-span-1 sm:border-0 sm:pt-0"><span className="text-xs font-medium text-slate-600">{t('sharedRemaining')}</span><strong className="my-1 block break-words text-xl font-semibold tabular-nums text-navy">{formatCkb(sharedRemaining)} <i className="text-xs font-normal not-italic text-slate-500">CKB</i></strong><small className="text-[11px] leading-4 text-slate-500">{t('sharedAuthorityHint')}</small></div></div>
           <div className="approved-recipient mt-3 flex flex-col gap-1 border-t border-slate-100 pt-3 sm:flex-row sm:justify-between sm:gap-4"><span className="text-xs font-medium text-slate-600">{t('recipient')}</span><code className="min-w-0 break-all text-left text-xs text-slate-700 sm:max-w-[70%] sm:text-right" dir="ltr" title={recipientAddress(activeDelegate.recipient)}>{recipientAddress(activeDelegate.recipient)}</code></div>
-          {activeDelegate.enabled && <button className="primary-button pay-button mt-4 min-w-40" disabled={pudgeActionsDisabled || actionsBlocked || !state.hasFund} onClick={() => beginOperation('pay', activeDelegate.role)}>{t('pay')} <span aria-hidden="true">→</span></button>}
+          {activeDelegate.enabled && <><button className="primary-button pay-button mt-4 min-w-40" disabled={payDisabledReason !== null} aria-describedby={payDisabledReason ? 'pay-disabled-reason' : undefined} onClick={() => beginOperation('pay', activeDelegate.role)}>{t('pay')} <span aria-hidden="true">→</span></button>{payDisabledReason && <p id="pay-disabled-reason" className="pay-disabled-reason" role="status">{t(`paymentDisabled.${payDisabledReason}`)}{['stale-state','funds-unavailable','funds-not-canonical'].includes(payDisabledReason) && <button type="button" className="text-button" disabled={refreshing} onClick={() => void refresh()}>{t('retry')}</button>}</p>}</>}
           {!activeDelegate.enabled && <p className="revoked-message" role="status">{t('permissionRevokedMessage')}</p>}
         </section>}
 
@@ -1227,6 +1257,7 @@ function App() {
       : <main id="home" className="loading-page">{loadError ? <section className="load-error" role="alert"><h1>{t('loadError')}</h1><p>{localizedError(loadError, t)}</p><button className="primary-button" onClick={() => void refresh()}>{t('retry')}</button><div className="mt-4 flex flex-wrap gap-4 text-sm"><a href={`${window.location.pathname}?register=1`}>{t('shareWalletIdentity')}</a><a href={`${window.location.pathname}?discover=1`}>{t('discoverMyPocket')}</a></div></section> : <div className="startup-loading startup-loading-inline" role="status"><span className="startup-mark" aria-hidden="true"></span><span>{t('loadingState')}</span></div>}</main>}
 
     {state && !state.empty && !state.discovery && !state.connectRequired && !showPocketList && !selectedPocketLoading && !selectedPocketError && (!browserMode || identity) && <footer className="app-footer mx-auto flex w-[min(100%-2rem,64rem)] flex-col justify-between gap-2 pb-6 text-[11px] text-slate-500 sm:flex-row sm:gap-5"><span className="max-w-2xl">{t(browserMode ? 'browserDisclosure' : 'localDisclosure')}</span></footer>}
+    </div>{trialGuide && <TrialGuide key={trialGuide.launchId} guide={trialGuide.guide}/>}</div>
 
     {state && <OperationDialog intent={intent} prepared={prepared} pendingSigned={pendingSigned} state={state} identity={identity} delegates={delegates} history={history} recipientAddresses={recipientAddresses} working={working} playgroundActive={playgroundActive} operationPhase={operationPhase} error={operationError} resumePayment={resumePayment} onPrepare={prepareOperation} onCancelPreparation={cancelPaymentPreparation} onSign={signPrepared} onSubmitSigned={({ transaction, hash }) => submitSigned(transaction, hash)} onDiscardSigned={discardPending} canSubmitSigned={!pudgeActionsDisabled} onConnectSigner={connectExpectedSigner} onClose={closeDialog}/>}
     {editPerson && <EditParticipantDialog participant={editPerson} initial={metadata[editPerson.publicKey]} onClose={() => setEditPerson(null)} onSave={saveName} t={t}/>}
