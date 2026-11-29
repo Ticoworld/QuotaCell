@@ -1170,7 +1170,7 @@ function App() {
 
     <Toaster position="top-right" theme="light" richColors closeButton visibleToasts={3} offset={72} toastOptions={{ className: 'quotacell-toast', duration: 5000 }}/>
 
-    <div className={`playground-layout${trialGuide ? ' has-trial-guide' : ''}`}><div className="playground-main">
+    <div className={`playground-layout${trialGuide ? ' has-trial-guide' : ''}`}>{trialGuide && <TrialGuide key={trialGuide.launchId} guide={trialGuide.guide}/>}<div className="playground-main">
     {import.meta.env.VITE_QUOTACELL_PLAYGROUND==='1' && !playgroundActive && <p className="mx-auto mt-4 w-[min(calc(100%-2rem),64rem)]">{t('playgroundRestore')}</p>}
     {identityError && <div className="wallet-connection-alert inline-alert mx-auto mt-4 w-[min(calc(100%-2rem),64rem)] rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-sm leading-5 text-red-800" role="alert">{identityError}</div>}
     {stateStale && !selectedPocketError && !showPocketList && <div className="stale-banner mx-auto mt-3 w-[min(calc(100%-2rem),64rem)] rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm leading-5 text-amber-900" role="status"><span>{t(waitingForIndex ? 'confirmedIndexing' : 'stateRefreshPaused')}</span><button className="secondary-button" disabled={refreshing} onClick={() => void refresh()}>{t('retry')}</button></div>}
@@ -1257,7 +1257,7 @@ function App() {
       : <main id="home" className="loading-page">{loadError ? <section className="load-error" role="alert"><h1>{t('loadError')}</h1><p>{localizedError(loadError, t)}</p><button className="primary-button" onClick={() => void refresh()}>{t('retry')}</button><div className="mt-4 flex flex-wrap gap-4 text-sm"><a href={`${window.location.pathname}?register=1`}>{t('shareWalletIdentity')}</a><a href={`${window.location.pathname}?discover=1`}>{t('discoverMyPocket')}</a></div></section> : <div className="startup-loading startup-loading-inline" role="status"><span className="startup-mark" aria-hidden="true"></span><span>{t('loadingState')}</span></div>}</main>}
 
     {state && !state.empty && !state.discovery && !state.connectRequired && !showPocketList && !selectedPocketLoading && !selectedPocketError && (!browserMode || identity) && <footer className="app-footer mx-auto flex w-[min(100%-2rem,64rem)] flex-col justify-between gap-2 pb-6 text-[11px] text-slate-500 sm:flex-row sm:gap-5"><span className="max-w-2xl">{t(browserMode ? 'browserDisclosure' : 'localDisclosure')}</span></footer>}
-    </div>{trialGuide && <TrialGuide key={trialGuide.launchId} guide={trialGuide.guide}/>}</div>
+    </div></div>
 
     {state && <OperationDialog intent={intent} prepared={prepared} pendingSigned={pendingSigned} state={state} identity={identity} delegates={delegates} history={history} recipientAddresses={recipientAddresses} working={working} playgroundActive={playgroundActive} operationPhase={operationPhase} error={operationError} resumePayment={resumePayment} onPrepare={prepareOperation} onCancelPreparation={cancelPaymentPreparation} onSign={signPrepared} onSubmitSigned={({ transaction, hash }) => submitSigned(transaction, hash)} onDiscardSigned={discardPending} canSubmitSigned={!pudgeActionsDisabled} onConnectSigner={connectExpectedSigner} onClose={closeDialog}/>}
     {editPerson && <EditParticipantDialog participant={editPerson} initial={metadata[editPerson.publicKey]} onClose={() => setEditPerson(null)} onSave={saveName} t={t}/>}

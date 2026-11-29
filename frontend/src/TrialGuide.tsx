@@ -27,7 +27,16 @@ export function TrialGuide({ guide }: { guide: TrialGuideData }) {
   const { t } = useTranslation();
   const [index, setIndex] = useState(0);
   const [open, setOpen] = useState(true);
-  const returnToTrycove = () => window.location.assign(guide.returnUrl);
+  const returnToTrycove = () => {
+    try {
+      if (window.opener && !window.opener.closed) {
+        window.opener.location.assign(guide.returnUrl);
+        try { window.opener.focus(); } catch { /* Navigation is sufficient when focus is restricted. */ }
+        return;
+      }
+    } catch { /* Fall back to this tab when the opener is unavailable. */ }
+    window.location.assign(guide.returnUrl);
+  };
   const step = guide.steps[index];
   if (!step) return null;
 
@@ -40,8 +49,8 @@ export function TrialGuide({ guide }: { guide: TrialGuideData }) {
       <div className="trial-guide-step"><h2>{step.title}</h2><p>{step.instructions}</p></div>
       {step.observe.length > 0 && <details className="trial-guide-help"><summary>{t('trialGuideHelp')}</summary><ul>{step.observe.map((item, itemIndex) => <li key={`${step.id}-${itemIndex}`}>{item}</li>)}</ul><button type="button" className="trial-guide-text-action" onClick={returnToTrycove}>{t('trialGuideBlocker')}</button></details>}
       <div className="trial-guide-actions">
-        <button type="button" className="secondary-button" disabled={index === 0} onClick={() => setIndex(index - 1)}>{t('trialGuidePrevious')}</button>
-        {index < guide.steps.length - 1 ? <button type="button" className="primary-button" onClick={() => setIndex(index + 1)}>{t('trialGuideNext')}</button> : <span className="trial-guide-end">{t('trialGuideLast')}</span>}
+        <button type="button" className="trial-guide-previous" disabled={index === 0} onClick={() => setIndex(index - 1)}>{t('trialGuidePrevious')}</button>
+        {index < guide.steps.length - 1 ? <button type="button" className="trial-guide-next" onClick={() => setIndex(index + 1)}>{t('trialGuideNext')}</button> : <span className="trial-guide-end">{t('trialGuideLast')}</span>}
         <button type="button" className="trial-guide-return" onClick={returnToTrycove}>{t('trialGuideReturn')}</button>
       </div>
       <p className="trial-guide-note">{t('trialGuideOutcomeNote')}</p>
