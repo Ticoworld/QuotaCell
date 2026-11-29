@@ -24,6 +24,7 @@ import { OperationDialog, type Intent, type Operation } from './OperationDialog'
 import { PocketPicker, pocketNameKey } from './PocketPicker';
 import { createPocketDraft, listPocketDrafts, pocketDraftIndexKey, removePocketDraft } from './drafts';
 import { clearPaymentIntent, paymentRequestFromIntent, readSavedPaymentIntent, type SavedPaymentIntent } from './paymentIntent';
+import { isTrialGuideData, TrialGuide, type TrialGuideData } from './TrialGuide';
 
 async function boundedPlaygroundStep<T>(work: Promise<T>, enabled: boolean): Promise<T> {
   if (!enabled) return work;
@@ -110,6 +111,7 @@ function App() {
   const stateActorRef = useRef<string | null>(null);
   const [identity, setIdentity] = useState<WalletIdentity | null>(null);
   const [playgroundActive,setPlaygroundActive] = useState(false);
+  const [trialGuide, setTrialGuide] = useState<{ launchId: string; guide: TrialGuideData } | null>(null);
   const readController = useRef<AbortController>();
   const refreshScope = useRef({ actor: identity?.publicKey.toLowerCase() ?? null, generation: 0 });
   useLayoutEffect(() => {
@@ -165,9 +167,17 @@ function App() {
     const origin=import.meta.env.VITE_TRYCOVE_PLAYGROUND_ORIGIN;
     if(typeof origin!=='string'||!((origin.startsWith('https://') && new URL(origin).origin===origin) || (import.meta.env.DEV && /^http:\/\/127\.0\.0\.1:\d+$/.test(origin))))return;
     let accepted=false;
+    let activatedLaunchId: string | null = null;
     const receive=async(event:MessageEvent)=>{
-      if(accepted || event.source!==window.opener || event.origin!==origin || event.data?.type!=='trycove-playground-handoff' || typeof event.data.token!=='string')return;
+      if(event.source!==window.opener || event.origin!==origin)return;
+      if(event.data?.type==='trycove-trial-guide'){
+        if(event.data.version!==1 || typeof event.data.launchId!=='string' || event.data.launchId!==activatedLaunchId || !isTrialGuideData(event.data.guide,origin))return;
+        setTrialGuide({launchId:event.data.launchId,guide:{...event.data.guide,returnUrl:new URL(event.data.guide.returnUrl,origin).href}});
+        return;
+      }
+      if(accepted || event.data?.type!=='trycove-playground-handoff' || typeof event.data.token!=='string' || typeof event.data.launchId!=='string')return;
       accepted=true;
+      setTrialGuide(null);
       try {
         const response=await fetch('/__playground/redeem',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:event.data.token}),cache:'no-store'});
         if(!response.ok)throw new Error('Playground handoff is unavailable.');
@@ -178,7 +188,9 @@ function App() {
         setIdentity(connected);setPlaygroundActive(true);setIdentityError('');
         window.history.replaceState(null,'',`${window.location.pathname}?${new URLSearchParams({pocket:data.pocket})}`);
         setSelectedPocketId(data.pocket.toLowerCase());
-      } catch {setIdentityError(t('playgroundRestoreFailed'));}
+        activatedLaunchId=event.data.launchId;
+        window.opener?.postMessage({type:'trycove-playground-activated',launchId:event.data.launchId},origin);
+      } catch {window.opener?.postMessage({type:'trycove-playground-failed',launchId:event.data.launchId},origin);setIdentityError(t('playgroundRestoreFailed'));}
     };
     window.addEventListener('message',receive);window.opener.postMessage({type:'trycove-playground-ready',version:1},origin);
     return()=>window.removeEventListener('message',receive);
@@ -1126,6 +1138,8 @@ function App() {
     </header>
 
     <Toaster position="top-right" theme="light" richColors closeButton visibleToasts={3} offset={72} toastOptions={{ className: 'quotacell-toast', duration: 5000 }}/>
+
+    {trialGuide && <TrialGuide key={trialGuide.launchId} guide={trialGuide.guide}/>}
 
     {import.meta.env.VITE_QUOTACELL_PLAYGROUND==='1' && !playgroundActive && <p className="mx-auto mt-4 w-[min(calc(100%-2rem),64rem)]">{t('playgroundRestore')}</p>}
     {identityError && <div className="wallet-connection-alert inline-alert mx-auto mt-4 w-[min(calc(100%-2rem),64rem)] rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-sm leading-5 text-red-800" role="alert">{identityError}</div>}

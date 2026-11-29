@@ -1,9 +1,11 @@
 import {getStore} from '@netlify/blobs';
 
 // The site-wide store is shared across deploys; never open it in preview contexts.
-export function inventoryStore(context) {
- if (context?.deploy?.context !== 'production' || context.deploy.published !== true || context?.site?.id !== '9c6caa64-65d2-492f-bc6c-15edf1357ac2' || context.site.url !== process.env.QUOTACELL_PLAYGROUND_ORIGIN) throw new Error('Inventory unavailable');
- return getStore({name:'playground-identities',consistency:'strong'});
+export function inventoryStore(context,openStore=getStore) {
+ const siteId=process.env.QUOTACELL_PLAYGROUND_SITE_ID;
+ const origin=process.env.QUOTACELL_PLAYGROUND_ORIGIN;
+ if (!siteId || !origin || context?.deploy?.context !== 'production' || context.deploy.published !== true || context?.site?.id !== siteId || context.site.url !== origin) throw new Error('Inventory unavailable');
+ return openStore({name:'playground-identities',consistency:'strong'});
 }
 export function validIdentity(value) {
  return value && typeof value==='object' && /^0x[0-9a-f]{64}$/i.test(value.key) && /^0x[0-9a-f]{64}$/i.test(value.pocket);
