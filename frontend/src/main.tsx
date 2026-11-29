@@ -27,6 +27,7 @@ import { clearPaymentIntent, paymentRequestFromIntent, readSavedPaymentIntent, t
 import { isTrialGuideData, TrialGuide, type TrialGuideData } from './TrialGuide';
 import { paymentDisabledReason } from './funding';
 import { initialHandoffStatus, validatedTrycoveReturnUrl, type HandoffStatus } from './playgroundHandoff';
+import { canConfirmPreparedAccess, publicPocketFailureKey, safePublicPocketErrorDetail } from './playgroundActivation';
 
 async function boundedPlaygroundStep<T>(work: Promise<T>, enabled: boolean): Promise<T> {
   if (!enabled) return work;
@@ -116,6 +117,9 @@ function App() {
   const [trialGuide, setTrialGuide] = useState<{ launchId: string; guide: TrialGuideData } | null>(null);
   const [handoffStatus, setHandoffStatus] = useState<HandoffStatus>(() => initialHandoffStatus(new URLSearchParams(window.location.search).get('trycove_handoff') === '1', Boolean(window.opener)));
   const [handoffError, setHandoffError] = useState('');
+  const [handoffDetail, setHandoffDetail] = useState('');
+  const pendingPlaygroundActivation = useRef<{ launchId: string; pocket: string; origin: string; opener: Window } | null>(null);
+  const activatedPlaygroundLaunchId = useRef<string | null>(null);
   const readController = useRef<AbortController>();
   const refreshScope = useRef({ actor: identity?.publicKey.toLowerCase() ?? null, generation: 0 });
   useLayoutEffect(() => {
@@ -166,22 +170,51 @@ function App() {
   const [retryBusy, setRetryBusy] = useState(false);
   const [retryDialogOpen, setRetryDialogOpen] = useState(false);
 
+  function failPendingPlaygroundActivation(pocket: string | undefined, message: string) {
+    const pending = pendingPlaygroundActivation.current;
+    if (!pending || !pocket || pending.pocket !== pocket.toLowerCase()) return;
+    pendingPlaygroundActivation.current = null;
+    activatedPlaygroundLaunchId.current = null;
+    try { if (!pending.opener.closed) pending.opener.postMessage({ type: 'trycove-playground-failed', launchId: pending.launchId }, pending.origin); } catch { /* Return through the on-page path if the opener has gone away. */ }
+    setPlaygroundActive(false);
+    setHandoffStatus('failed');
+    setHandoffError(t(publicPocketFailureKey(message)));
+    setHandoffDetail(safePublicPocketErrorDetail(message));
+  }
+
+  function confirmPendingPlaygroundActivation(state: PocketState, pocket: string | undefined, actor: string | null) {
+    const pending = pendingPlaygroundActivation.current;
+    if (!pending || !pocket || pending.pocket !== pocket.toLowerCase()) return;
+    if (!actor || !canConfirmPreparedAccess(state, pending.pocket, actor, publicDiscoveryNetwork.genesis)) {
+      failPendingPlaygroundActivation(pocket, 'Prepared Pocket state or tester identity could not be verified.');
+      return;
+    }
+    pendingPlaygroundActivation.current = null;
+    activatedPlaygroundLaunchId.current = pending.launchId;
+    setPlaygroundActive(true);
+    setHandoffStatus('active');
+    setHandoffError('');
+    setHandoffDetail('');
+    try { if (!pending.opener.closed) pending.opener.postMessage({ type: 'trycove-playground-activated', launchId: pending.launchId }, pending.origin); } catch { /* The verified app can still use its explicit Trycove return path. */ }
+  }
+
   useEffect(()=>{
     if(import.meta.env.VITE_QUOTACELL_PLAYGROUND!=='1' || !window.opener)return;
     const origin=import.meta.env.VITE_TRYCOVE_PLAYGROUND_ORIGIN;
     if(typeof origin!=='string'||!((origin.startsWith('https://') && new URL(origin).origin===origin) || (import.meta.env.DEV && /^http:\/\/127\.0\.0\.1:\d+$/.test(origin))))return;
     let accepted=false;
-    let activatedLaunchId: string | null = null;
     const receive=async(event:MessageEvent)=>{
       if(event.source!==window.opener || event.origin!==origin)return;
       if(event.data?.type==='trycove-trial-guide'){
-        if(event.data.version!==1 || typeof event.data.launchId!=='string' || event.data.launchId!==activatedLaunchId || !isTrialGuideData(event.data.guide,origin))return;
+        if(event.data.version!==1 || typeof event.data.launchId!=='string' || event.data.launchId!==activatedPlaygroundLaunchId.current || !isTrialGuideData(event.data.guide,origin))return;
         setTrialGuide({launchId:event.data.launchId,guide:{...event.data.guide,returnUrl:new URL(event.data.guide.returnUrl,origin).href}});
         return;
       }
       if(accepted || event.data?.type!=='trycove-playground-handoff' || typeof event.data.token!=='string' || typeof event.data.launchId!=='string')return;
       accepted=true;
       setTrialGuide(null);
+      pendingPlaygroundActivation.current=null;
+      activatedPlaygroundLaunchId.current=null;
       try {
         const response=await fetch('/__playground/redeem',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:event.data.token}),cache:'no-store'});
         if(!response.ok)throw new Error('Playground handoff is unavailable.');
@@ -189,12 +222,11 @@ function App() {
         if(typeof data.privateKey!=='string'||typeof data.expiresAt!=='string'||!/^0x[0-9a-f]{64}$/i.test(data.pocket))throw new Error('Playground handoff is invalid.');
         const connected=await wallet.activatePlayground(data.privateKey,data.expiresAt);
         data.privateKey='';
-        setIdentity(connected);setPlaygroundActive(true);setIdentityError('');setHandoffStatus('active');setHandoffError('');
+        setIdentity(connected);setIdentityError('');setHandoffStatus('connecting');setHandoffError('');setHandoffDetail('');
         window.history.replaceState(null,'',`${window.location.pathname}?${new URLSearchParams({pocket:data.pocket})}`);
         setSelectedPocketId(data.pocket.toLowerCase());
-        activatedLaunchId=event.data.launchId;
-        window.opener?.postMessage({type:'trycove-playground-activated',launchId:event.data.launchId},origin);
-      } catch {window.opener?.postMessage({type:'trycove-playground-failed',launchId:event.data.launchId},origin);setIdentityError(t('playgroundRestoreFailed'));setHandoffStatus('failed');setHandoffError(t('handoffConnectionFailed'));}
+        pendingPlaygroundActivation.current={launchId:event.data.launchId,pocket:data.pocket.toLowerCase(),origin,opener:window.opener!};
+      } catch(cause) {pendingPlaygroundActivation.current=null;activatedPlaygroundLaunchId.current=null;window.opener?.postMessage({type:'trycove-playground-failed',launchId:event.data.launchId},origin);setIdentityError(t('playgroundRestoreFailed'));setHandoffStatus('failed');setHandoffError(t('handoffConnectionFailed'));setHandoffDetail(safePublicPocketErrorDetail(cause instanceof Error ? cause.message : String(cause)));}
     };
     window.addEventListener('message',receive);window.opener.postMessage({type:'trycove-playground-ready',version:1},origin);
     return()=>window.removeEventListener('message',receive);
@@ -202,7 +234,7 @@ function App() {
 
   useEffect(()=>{
     if(handoffStatus!=='connecting')return;
-    const timeout=setTimeout(()=>{setHandoffStatus('failed');setHandoffError(t('handoffConnectionFailed'));},22000);
+    const timeout=setTimeout(()=>{setHandoffStatus('failed');setHandoffError(t('handoffConnectionFailed'));},62000);
     return()=>clearTimeout(timeout);
   },[handoffStatus,t]);
 
@@ -249,6 +281,7 @@ function App() {
               const conflict = /canonical|synchronization|policy changed/i.test(reason);
               if (conflict) setStateStale(true);
               setFundRead({ pocket: routePocket, status: conflict ? 'canonical' : 'unavailable', reason });
+              failPendingPlaygroundActivation(routePocket, reason);
               return null;
             }
             if (attempt >= 2 || (!browserMode && (!(cause instanceof ApiError) || !cause.retryable || cause.timedOut))) throw cause;
@@ -281,12 +314,17 @@ function App() {
         setStateStale(false);
         setWaitingForIndex(false);
         setLoadError('');
+        if (pendingPlaygroundActivation.current && routePocket === pendingPlaygroundActivation.current.pocket) {
+          if (next.pocket?.toLowerCase() === pendingPlaygroundActivation.current.pocket) confirmPendingPlaygroundActivation(next, routePocket, actor);
+          else failPendingPlaygroundActivation(routePocket, 'The verified Pocket does not match this prepared access.');
+        }
         return next;
       } catch (cause) {
         if (!current()) return null;
         setWaitingForIndex(cause instanceof PocketIndexSyncError);
         const message = cause instanceof Error ? cause.message : String(cause);
         setLoadError(message);
+        failPendingPlaygroundActivation(routePocket, message);
         if (matchingLastGood()) {
           setStateStale(true);
           if (browserMode && routePocket) setFundRead({ pocket: routePocket, status: 'unavailable', reason: message });
@@ -1154,7 +1192,7 @@ function App() {
     <section className="handoff-gate-card" role={handoffStatus === 'connecting' ? 'status' : 'alert'}>
       <img src={brandLogo} width="38" height="35" alt=""/>
       <h1>{handoffStatus === 'connecting' ? t('handoffConnecting') : t('handoffConnectionFailed')}</h1>
-      {handoffStatus === 'connecting' ? <p>{t('handoffConnectingDetail')}</p> : <><p>{handoffError || t('handoffConnectionFailed')}</p>{trycoveReturnUrl ? <button type="button" className="primary-button" onClick={() => window.location.assign(trycoveReturnUrl)}>{t('handoffReturn')}</button> : <button type="button" className="primary-button" onClick={() => window.opener?.focus()}>{t('handoffReturn')}</button>}</>}
+      {handoffStatus === 'connecting' ? <p>{t('handoffConnectingDetail')}</p> : <><p>{handoffError || t('handoffConnectionFailed')}</p>{handoffDetail&&<details className="mt-3 text-xs text-slate-500"><summary className="cursor-pointer">{t('technical')}</summary><code className="mt-2 block break-words">{handoffDetail}</code></details>}{trycoveReturnUrl ? <button type="button" className="primary-button" onClick={() => window.location.assign(trycoveReturnUrl)}>{t('handoffReturn')}</button> : <button type="button" className="primary-button" onClick={() => window.opener?.focus()}>{t('handoffReturn')}</button>}</>}
     </section>
   </main>;
 
@@ -1178,7 +1216,7 @@ function App() {
 
     {showCreation && identity && state?.genesis && activeDraftId && activeDraftKey ? <CreationFlow key={`${state.genesis}:${activeDraftOwner}:${activeDraftId}`} draftId={activeDraftId} draftIndexKey={draftIndexKey} draftKey={activeDraftKey} pudgeReadOnly={pudgeReadOnly} prepareOnly={pudgePrepareOnly} canPrepareCreation={state.multiPocket === true && !pudgeReadOnly && !actionsBlocked} creationBlocked={Boolean(state.unresolved || clientTransactionUnresolved)} connectedIdentity={identity} onConnectParticipant={connectParticipant} onPrepare={prepareCreation} onCancel={() => { setActiveDraftId(''); setActiveDraftOwner(''); setShowCreation(false); setShowPocketList(false); setPocketListError(''); }}/> : state?.creationRecovery ? <main className="loading-page mx-auto grid min-h-[55vh] w-[min(100%-2rem,64rem)] place-items-center text-slate-600"><section className="load-error w-full max-w-xl rounded-lg border border-red-200 bg-white p-5 shadow-sm" role="alert"><h1 className="text-lg font-semibold text-red-900">{t('creationRecoveryTitle')}</h1><p className="text-sm leading-6 text-slate-700">{t('creationRecoveryBody', { state: state.creationRecovery.state })}</p><p className="break-all text-xs text-slate-600"><code dir="ltr">{state.creationRecovery.txHash}</code></p><button className="secondary-button" disabled={reconcileBusy} onClick={() => void runReconcile()}>{reconcileBusy ? t('preparing') : t('reconcile')}</button></section></main>
       : selectedPocketLoading && !(stateStale && state?.pocket && state.pocket.toLowerCase() === selectedPocketId.toLowerCase()) ? <PocketOpening t={t}/>
-      : selectedPocketError ? <main className="mx-auto grid min-h-[min(66vh,620px)] w-[min(100%-2rem,64rem)] place-items-center py-10"><section className="w-full max-w-xl rounded-md border border-red-200 bg-white p-5" role="alert"><h1 className="m-0 text-lg font-semibold text-navy">{t('pocketLoadFailed')}</h1><p className="my-2 text-sm leading-6 text-slate-600">{t(/index|canonical|page|ambiguous/i.test(loadError) ? 'publicIndexerLag' : 'pocketRetryMessage')}</p><div className="mt-4 flex flex-wrap gap-2"><button className="primary-button" type="button" onClick={() => void loadSelectedPocket(selectedPocketId)}>{t('retry')}</button></div></section></main>
+      : selectedPocketError ? <main className="mx-auto grid min-h-[min(66vh,620px)] w-[min(100%-2rem,64rem)] place-items-center py-10"><section className="w-full max-w-xl rounded-md border border-red-200 bg-white p-5" role="alert"><h1 className="m-0 text-lg font-semibold text-navy">{t('pocketLoadFailed')}</h1><p className="my-2 text-sm leading-6 text-slate-600">{t(publicPocketFailureKey(loadError))}</p>{loadError&&<details className="mt-3 text-xs text-slate-500"><summary className="cursor-pointer">{t('technical')}</summary><code className="mt-2 block break-words">{safePublicPocketErrorDetail(loadError)}</code></details>}<div className="mt-4 flex flex-wrap gap-2"><button className="primary-button" type="button" onClick={() => void loadSelectedPocket(selectedPocketId)}>{t('retry')}</button></div></section></main>
       : state?.connectRequired ? <main className="empty-pocket-page mx-auto flex min-h-[min(66vh,620px)] w-[min(100%-2rem,64rem)] flex-col items-start justify-center py-10"><h1 className="mb-2 text-xl font-semibold text-navy">{t('activePocket')}</h1><p className="mb-5 text-sm text-slate-600">{t('pocketLinkConnect')}</p><button className="primary-button" type="button" onClick={() => void connectWallet()} disabled={walletBusy}>{walletBusy ? t('connectingWallet') : t('disconnected')}</button></main>
       : browserMode && !selectedPocketId ? <>
         <PocketEntrance t={t} input={pocketInput} invalid={invalidPocketInput} busy={walletBusy} connected={Boolean(identity)} onInput={value => { setPocketInput(value); setInvalidPocketInput(false); }} onExample={() => openSelectedPocket(demoPocket)} onConnect={() => void connectWallet()} onSubmit={event => {
