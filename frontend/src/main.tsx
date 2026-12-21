@@ -1084,7 +1084,12 @@ function App() {
 
         <section className="history-section mt-8"><div className="section-title mb-3 flex items-end justify-between gap-4"><div><h2 className="text-base font-semibold text-navy">{t('history')}</h2></div>{history.some((item) => item.state === 'uncertain') && <button className="text-button" disabled={reconcileBusy || pudgeReadOnly} onClick={() => void runReconcile()}>{reconcileBusy ? t('preparing') : t('reconcile')}</button>}</div>
           {browserMode && (currentHistory?.failed || !currentHistory?.rows) && <p className="empty-history" role="status">{t(currentHistory?.failed ? 'chainHistoryRetrying' : 'chainHistoryLoading')}</p>}
-          {history.length ? <ol className="history-list">{[...history].reverse().slice(0, 8).map((item) => <HistoryRow item={item} key={item.id} locale={i18n.language} label={item.actor ? labelFor(item.actor, item.actor === state.owner ? t('owner') : t(delegates[0]?.publicKey === item.actor ? 'delegateOne' : 'delegateTwo')) : ''} stateLabel={historyState(item.state)} explorer={explorerEnabled ? explorerUrl(item.tx_hash) : undefined} t={t}/>)}</ol> : (!browserMode || currentHistory?.rows && !currentHistory.failed) && <p className="empty-history">{t('noHistory')}</p>}
+          {history.length ? <ol className="history-list">{[...history].reverse().slice(0, 8).map((item) => {
+            const actorRole = item.actorRole ?? (item.actor && item.actor === state.owner
+              ? 'owner' : delegates.find(delegate => delegate.publicKey === item.actor)?.role);
+            const fallback = actorRole === 'owner' ? t('owner') : actorRole === 'alice' ? t('delegateOne') : actorRole === 'ben' ? t('delegateTwo') : '';
+            return <HistoryRow item={item} key={item.id} locale={i18n.language} label={labelFor(item.actor, fallback)} stateLabel={historyState(item.state)} explorer={explorerEnabled ? explorerUrl(item.tx_hash) : undefined} t={t}/>;
+          })}</ol> : (!browserMode || currentHistory?.rows && !currentHistory.failed) && <p className="empty-history">{t('noHistory')}</p>}
         </section>
 
         <details className="technical-footer"><summary>{t('technical')}</summary><div><p>{t(browserMode ? 'browserDisclosure' : 'localDisclosure')}</p><dl><div><dt>{t('appIdentity')}</dt><dd><code dir="ltr">{state.genesis}</code></dd></div>{state.pocket && <div><dt>{t('policyId')}</dt><dd><code dir="ltr">{state.pocket}</code></dd></div>}{state.indexedTip && <div><dt>{t('indexerTip')}</dt><dd><code dir="ltr">{state.indexedTip.block_number} · {state.indexedTip.block_hash}</code></dd></div>}</dl></div></details>
@@ -1174,7 +1179,7 @@ function CccSessionBridge() {
 
 const cccClient = new ccc.ClientPublicTestnet({ url: 'https://testnet.ckb.dev/', fallbacks: [] });
 createRoot(document.getElementById('root')!).render(
-  <CccProvider name="QuotaCell" hideKhie defaultClient={cccClient}>
+  <CccProvider name="QuotaCell" defaultClient={cccClient}>
     <CccSessionBridge/>
   </CccProvider>,
 );

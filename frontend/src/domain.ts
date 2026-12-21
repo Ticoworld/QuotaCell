@@ -19,6 +19,7 @@ export type HistoryItem = {
   recipient: string;
   created: string;
   actor: string;
+  actorRole?: Role;
   operation: 'genesis' | 'pay' | 'revoke' | 'close' | 'deposit' | 'sweep' | string;
   phase?: string;
 };

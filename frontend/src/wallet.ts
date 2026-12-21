@@ -7,8 +7,10 @@ const CONNECT_WAIT_MS = 120_000;
 const CKB_PROVIDER_METHODS = ['connect', 'isConnected', 'getAccount', 'getPublicKey', 'getNetwork', 'switchNetwork', 'signMessage', 'signTransaction', 'on', 'removeListener'];
 type ConnectorModule = typeof import('@ckb-ccc/connector');
 type Signer = {
+  client?: { addressPrefix?: string };
   isConnected(): Promise<boolean>;
-  getPublicKey(): Promise<string>;
+  getPublicKey?: () => Promise<string>;
+  getIdentity?: () => Promise<string>;
   getRecommendedAddressObj(): Promise<any>;
   signOnlyTransaction(transaction: unknown): Promise<{ toHex(): string }>;
   signType?: string;
@@ -110,15 +112,24 @@ export class CkbWalletSession {
     try { connected = await signer.isConnected(); }
     catch (cause) { throw new WalletTemporarilyUnavailableError(cause); }
     if (!connected) throw new Error('Wallet disconnected. Connect again to continue.');
-    if (walletName !== 'UTXO Global Wallet') throw new Error('This prototype has verified UTXO Global Wallet signing only.');
+    if (walletName !== 'UTXO Global Wallet' && !(signer instanceof connector.SignerJsonRpc)) {
+      throw new Error('This Pocket requires UTXO Global Wallet or a Khie CKB signer.');
+    }
     if (signer.signType !== connector.SignerSignType.CkbSecp256k1) throw new Error('QCN4 needs a CKB secp256k1 wallet account.');
-    if (typeof signer.provider?.getNetwork !== 'function') throw new Error('The wallet does not expose its CKB network.');
     let network: string;
-    try { network = await signer.provider.getNetwork(); }
-    catch (cause) { throw new WalletTemporarilyUnavailableError(cause); }
+    if (typeof signer.provider?.getNetwork === 'function') {
+      try { network = await signer.provider.getNetwork(); }
+      catch (cause) { throw new WalletTemporarilyUnavailableError(cause); }
+    } else if (signer.client?.addressPrefix === 'ckt') {
+      network = 'nervos_testnet';
+    } else throw new Error('The wallet does not expose its CKB network.');
     if (network !== 'nervos_testnet') throw new Error('Select CKB testnet in the wallet, then connect again.');
     let publicKey: string;
-    try { publicKey = await signer.getPublicKey(); }
+    try {
+      if (typeof signer.getPublicKey === 'function') publicKey = await signer.getPublicKey();
+      else if (typeof signer.getIdentity === 'function') publicKey = await signer.getIdentity();
+      else throw new Error('The wallet does not expose its public key.');
+    }
     catch (cause) { throw new WalletTemporarilyUnavailableError(cause); }
     if (!/^0x0[23][0-9a-f]{64}$/i.test(publicKey)) throw new Error('The wallet did not provide a compressed CKB secp256k1 public key.');
     let address: any;
