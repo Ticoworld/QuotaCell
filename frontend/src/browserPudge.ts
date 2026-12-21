@@ -133,8 +133,10 @@ async function plainCells(lock: c.Script, max: number) {
 
 async function discoverFunds(pocket: string) {
   const script = { code_hash: fundCode, hash_type: 'data1', args: pocket };
-  const indexed = await httpRpc<{ block_number: string; block_hash: string }>('get_indexer_tip');
-  const tip = await httpRpc<{ number: string }>('get_tip_header');
+  const [indexed, tip] = await Promise.all([
+    httpRpc<{ block_number: string; block_hash: string }>('get_indexer_tip'),
+    httpRpc<{ number: string }>('get_tip_header'),
+  ]);
   requireCondition(indexed && tip && BigInt(tip.number) >= BigInt(indexed.block_number) &&
     BigInt(tip.number) - BigInt(indexed.block_number) <= 64n &&
     await httpRpc('get_block_hash', [indexed.block_number]) === indexed.block_hash, 'Protected fund index is unavailable or stale');
@@ -161,15 +163,18 @@ async function discoverFunds(pocket: string) {
       } else ordinary.push(item);
     }
     if (result.objects.length < 100) {
+      // Pin the index across enumeration. Cell verification below checks the
+      // original block against the canonical chain, which may have advanced.
+      const finalTip = await httpRpc<{ block_number: string; block_hash: string }>('get_indexer_tip');
+      requireCondition(finalTip?.block_hash === indexed.block_hash, 'Protected fund index changed. Refresh to retry');
       const funds = await Promise.all(ordinary.map(async item => {
         const cell = await live(item.out_point);
         requireCondition(JSON.stringify(rpcFormat.cellOutputFrom(rpcFormat.cellOutputTo(item.output as Parameters<typeof rpcFormat.cellOutputTo>[0]))) ===
           JSON.stringify(rpcFormat.cellOutputFrom(rpcFormat.cellOutputTo(cell.cell.output as Parameters<typeof rpcFormat.cellOutputTo>[0]))), 'Indexed protected fund output changed');
         return cell;
       }));
-      const finalTip = await httpRpc<{ block_number: string; block_hash: string }>('get_indexer_tip');
-      requireCondition(finalTip?.block_hash === indexed.block_hash && await httpRpc('get_block_hash', [indexed.block_number]) === indexed.block_hash,
-        'Protected fund index changed. Refresh to retry');
+      requireCondition(await httpRpc('get_block_hash', [indexed.block_number]) === indexed.block_hash,
+        'Protected fund block is no longer canonical. Refresh to retry');
       requireCondition(funds.every(cell => !cell.cell.output.type && cell.cell.data.content === '0x' &&
         cell.cell.output.lock.code_hash === fundCode && cell.cell.output.lock.hash_type === 'data1' &&
         cell.cell.output.lock.args === pocket), 'Protected fund identity changed');
