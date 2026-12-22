@@ -1179,7 +1179,7 @@ function CccSessionBridge() {
 
 const cccClient = new ccc.ClientPublicTestnet({ url: 'https://testnet.ckb.dev/', fallbacks: [] });
 createRoot(document.getElementById('root')!).render(
-  <CccProvider name="QuotaCell" defaultClient={cccClient}>
+  <CccProvider name="QuotaCell" defaultClient={cccClient} khieRelayAddress={import.meta.env.VITE_QUOTACELL_KHIE_RELAY_ADDRESS}>
     <CccSessionBridge/>
   </CccProvider>,
 );
