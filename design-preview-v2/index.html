@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QuotaCell landing page</title>
+<meta name="claude:search" content="Design prototype of the QuotaCell landing page, a shared spending account on CKB. Editorial chapters with full-bleed photography: a cinematic key in the hero, four rules set as giant serif words on hairlines, an oversized phone on a dusk gradient, monochrome portraits of two spenders, an overspend simulator where the network refuses payments, and a public ledger of nine real testnet transactions. Similar in feel to Wealthsimple or Revolut.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300;6..72,400&family=Jost:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--ink:#0B0D12;--ink-2:#1A1E27;--bone:#EFEDE8;--bone-2:#E3E0D9;--text:#0B0D12;--mute:#6E6A63;--hair:rgb(11 13 18 / .14);--hair-d:rgb(255 255 255 / .14);--blue:#3A63F0;--coral:#FF5B3A;--ok:#3CCB8A;--serif:'Newsreader',Georgia,'Times New Roman',serif;--sans:'Jost',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bone);color:var(--text);font:400 17px/1.55 var(--sans);overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p{margin:0}
+a{color:inherit}
+body::after{content:"";position:fixed;inset:0;z-index:50;pointer-events:none;opacity:.07;mix-blend-mode:overlay;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+.num{font-variant-numeric:tabular-nums lining-nums}
+.wrap{max-width:1360px;margin:0 auto;padding-inline:max(5vw,20px)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.say{font:300 clamp(44px,6vw,96px)/1.02 var(--serif);letter-spacing:-.02em}
+.say span{display:block;opacity:.45}
+.btn{display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:0 26px;border-radius:999px;font:500 16px var(--sans);text-decoration:none;white-space:nowrap;transition:background .2s,color .2s,border-color .2s}
+.btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
+.btn:hover svg{transform:translateX(3px)}
+.btn.light{background:#fff;color:var(--ink)}
+.btn.light:hover{background:var(--bone)}
+.btn.ghost{color:#fff;border:1px solid rgb(255 255 255 / .35)}
+.btn.ghost:hover{border-color:#fff}
+.btn.dark{background:var(--ink);color:#fff}
+.btn.dark:hover{background:#262B36}
+
+/* nav */
+.nav{position:fixed;inset:0 0 auto;z-index:30;color:#fff;transition:background .35s,color .35s,border-color .35s;border-bottom:1px solid transparent}
+.nav.solid{background:rgb(239 237 232 / .88);backdrop-filter:blur(16px) saturate(1.2);color:var(--ink);border-color:var(--hair)}
+.nav .wrap{display:flex;align-items:center;height:72px;gap:36px}
+.brand{display:inline-flex;align-items:center;gap:10px;font:500 20px var(--sans);letter-spacing:-.01em;text-decoration:none}
+.brand svg{width:24px;height:22px}
+.brand path{fill:currentColor}
+.nav ul{display:flex;gap:28px;list-style:none;margin:0;padding:0;font-size:15px}
+.nav ul a{text-decoration:none;opacity:.8}
+.nav ul a:hover{opacity:1}
+.nav .end{margin-left:auto;display:flex;align-items:center;gap:22px;font-size:15px}
+.nav .end a:not(.btn){text-decoration:none;opacity:.8}
+.nav .btn{min-height:42px;padding:0 20px;font-size:15px}
+.nav .btn{background:#fff;color:var(--ink)}
+.nav.solid .btn{background:var(--ink);color:#fff}
+.nav.solid.dk{background:rgb(6 8 14 / .72);color:#fff;border-color:var(--hair-d)}
+.nav.solid.dk .btn{background:#fff;color:var(--ink)}
+
+/* 1 hero */
+.hero{position:relative;height:100svh;min-height:680px;max-height:1100px;color:#fff;overflow:hidden;background:#070A12}
+.hero .bg{position:absolute;inset:0;overflow:hidden;animation:drift 24s ease-out both}
+.hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%;transform:scale(1.55) translate(8%,18%)}
+@keyframes drift{from{transform:scale(1.08)}to{transform:scale(1)}}
+.hero::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(180deg,rgb(7 10 18 / .7) 0%,rgb(7 10 18 / .15) 38%,rgb(7 10 18 / 0) 50%,rgb(7 10 18 / .5) 72%,rgb(7 10 18 / .82) 100%)}
+.hero .wrap{position:relative;z-index:2;height:100%;display:grid;grid-template-rows:1fr auto;padding-top:clamp(120px,17vh,190px);padding-bottom:clamp(32px,5vh,56px)}
+.hero h1{font:300 clamp(56px,8.6vw,148px)/.94 var(--serif);letter-spacing:-.03em}
+.hero h1 .ln{display:block;overflow:hidden;padding-bottom:.12em;margin-bottom:-.12em}
+.hero h1 .ln>span{display:block;animation:rise 1.4s cubic-bezier(.16,.84,.24,1) .1s backwards}
+.hero h1 .m{opacity:.5}
+.hero h1 .m>span{animation-delay:.24s}
+@keyframes rise{from{transform:translateY(108%)}}
+@keyframes fade{from{opacity:0;transform:translateY(18px)}}
+.hero .foot{animation:fade 1.2s .7s backwards}
+.glow{position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(520px circle at var(--x,70%) var(--y,55%),rgb(255 214 180 / .16),transparent 62%);mix-blend-mode:screen;opacity:0;transition:opacity .8s}
+.hero:hover .glow{opacity:1}
+.hero .foot{display:flex;justify-content:space-between;align-items:end;gap:32px;flex-wrap:wrap}
+.hero .lede{font-size:clamp(17px,1.3vw,19px);max-width:30em;color:rgb(255 255 255 / .82)}
+.hero .ctas{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
+.proofline{display:inline-flex;align-items:center;gap:10px;font-size:15px;text-decoration:none;color:rgb(255 255 255 / .82);padding-bottom:4px;border-bottom:1px solid rgb(255 255 255 / .3)}
+.proofline:hover{color:#fff;border-color:#fff}
+.proofline i{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px rgb(60 203 138 / .2)}
+.notice{position:absolute;z-index:2;right:max(5vw,20px);top:38%;width:min(360px,80vw);display:flex;gap:14px;align-items:flex-start;padding:16px 18px;border-radius:22px;background:rgb(255 255 255 / .12);backdrop-filter:blur(20px) saturate(1.4);-webkit-backdrop-filter:blur(20px) saturate(1.4);border:1px solid rgb(255 255 255 / .16);color:#fff;transition:opacity .6s,transform .6s cubic-bezier(.2,.8,.2,1)}
+.notice{animation:fade 1s 1.3s backwards}
+.notice.out{opacity:0;transform:translateY(-12px)}
+.notice .ic{width:38px;height:38px;border-radius:11px;background:#fff;display:grid;place-items:center;flex:none}
+.notice .ic svg{width:22px;height:20px}
+.notice .ic path{fill:var(--ink)}
+.notice .t{display:flex;justify-content:space-between;font-size:13px;color:rgb(255 255 255 / .65)}
+.notice p{font-size:15px;line-height:1.4;margin-top:2px}
+.notice b{font-weight:500}
+.notice .st{display:inline-block;margin-top:6px;font-size:13px;color:#9CF0C6}
+.notice.no .st{color:#FFB09E}
+
+/* 2 rules */
+.rules{padding-block:clamp(88px,10vw,150px)}
+.rules .say{max-width:24ch}
+.list{margin-top:clamp(48px,6vw,88px);border-top:1px solid var(--hair)}
+.rule{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:32px;align-items:center;padding:clamp(22px,2.4vw,34px) 0;border-bottom:1px solid var(--hair)}
+.rule h3{font:300 clamp(44px,6vw,100px)/1 var(--serif);letter-spacing:-.03em;white-space:nowrap}
+.rule div{display:flex;align-items:center;gap:clamp(16px,2vw,28px)}
+.rule div svg{width:clamp(28px,2.6vw,40px);height:auto;flex:none;fill:none;stroke:var(--mute);stroke-width:1.2;transition:transform .5s cubic-bezier(.2,.8,.2,1),stroke .3s}
+.rule:hover div svg{transform:translateX(6px);stroke:var(--blue)}
+.rule b{display:block;font:300 clamp(34px,3.5vw,58px)/1.02 var(--serif);letter-spacing:-.025em;color:var(--blue)}
+.rule small{display:block;color:var(--mute);font-size:16px;margin-top:8px}
+
+/* 2b story */
+.story{position:relative;height:640vh;background:#06080E;color:#fff}
+.pin{position:sticky;top:0;height:100svh;overflow:hidden;display:flex;flex-direction:column;justify-content:center}
+.pin::before,.pin::after{content:"";position:absolute;inset:-10%;pointer-events:none;transition:opacity 1s}
+.pin::before{background:radial-gradient(34% 42% at 24% 52%,rgb(58 99 240 / .3),transparent 72%),radial-gradient(30% 40% at 74% 46%,rgb(14 147 132 / .14),transparent 72%)}
+.pin::after{background:radial-gradient(34% 42% at 24% 52%,rgb(255 91 58 / .32),transparent 72%),radial-gradient(30% 40% at 74% 46%,rgb(255 91 58 / .12),transparent 72%);opacity:0}
+.story.no .pin::before{opacity:0}
+.story.no .pin::after{opacity:1}
+.stage{position:relative;z-index:1;width:100%;padding-top:72px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(40px,6vw,110px);align-items:center}
+.pin h2{font:300 clamp(26px,2.4vw,38px)/1.15 var(--serif);letter-spacing:-.01em}
+.pin h2 span{display:block;opacity:.45}
+.meter .lbl{margin-top:clamp(28px,5vh,56px);margin-bottom:clamp(14px,2vh,24px);font-size:15px;color:rgb(255 255 255 / .6)}
+.meter .n{display:flex;align-items:baseline;font:300 clamp(110px,min(17vw,30vh),288px)/.8 var(--serif);letter-spacing:-.055em;transition:color .5s}
+.meter .n small{font:400 clamp(18px,1.6vw,24px) var(--sans);letter-spacing:0;opacity:.55;margin-left:18px}
+.story.no .meter .n{color:#FF8A70}
+.meter .n.shake{animation:shake .55s cubic-bezier(.36,.07,.19,.97)}
+@keyframes shake{20%,60%{transform:translateX(-10px)}40%,80%{transform:translateX(10px)}}
+.sp{display:flex;flex-wrap:wrap;gap:16px 48px;margin-top:clamp(24px,4vh,44px)}
+.sp>div{transition:opacity .6s}
+.sp>div.off{opacity:.4}
+.sp b{display:flex;align-items:center;gap:10px;font-weight:500}
+.sp b .av{width:24px;height:24px;font-size:11px}
+.sp .q{display:block;font-size:14px;color:rgb(255 255 255 / .6);margin-top:6px;font-variant-numeric:tabular-nums}
+.cells{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:clamp(5px,.55vw,9px);max-width:min(100%,64vh)}
+.c{display:block;aspect-ratio:1;border-radius:24%;border:1px solid rgb(255 255 255 / .2);background:rgb(255 255 255 / .025);transition:background .45s,border-color .45s,opacity .6s,box-shadow .45s}
+.c.m{background:#3A63F0;border-color:#5C80FF;box-shadow:0 0 22px -6px rgb(58 99 240 / .9)}
+.c.t{background:#0E9384;border-color:#22B5A3;box-shadow:0 0 22px -6px rgb(14 147 132 / .9)}
+.c.t.off{opacity:.3;box-shadow:none}
+.c.pop{animation:pop .7s cubic-bezier(.3,1.5,.5,1) var(--d) backwards}
+@keyframes pop{from{transform:scale(.2);opacity:0}}
+.c.try{border-color:#FF6A4D;animation:deny 1.6s var(--d) both}
+@keyframes deny{0%{background:transparent}20%{background:#FF5B3A;transform:scale(1.1);box-shadow:0 0 24px -4px #FF5B3A}48%{background:#FF5B3A;transform:translateX(-4px)}60%{transform:translateX(4px)}72%{transform:none}100%{background:rgb(255 91 58 / .12);box-shadow:none}}
+.lg{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:18px;font-size:13px;color:rgb(255 255 255 / .6)}
+.lg span{display:inline-flex;align-items:center;gap:8px}
+.lg .c{width:12px;height:12px;border-radius:3px;box-shadow:none}
+.lg .u{margin-left:auto}
+.now{margin-top:clamp(20px,3.5vh,36px);min-height:7.4em}
+.now.in>*{animation:fade .6s backwards}
+.now.in p{animation-delay:.06s}
+.now.in em{animation-delay:.12s}
+.now time{font-size:13px;color:rgb(255 255 255 / .55);font-variant-numeric:tabular-nums}
+.now p{font:300 clamp(22px,2vw,32px)/1.2 var(--serif);margin-top:4px;max-width:22em}
+.now em{display:inline-flex;align-items:center;gap:8px;font-style:normal;font-size:14px;margin-top:10px;color:#9CF0C6}
+.now em::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.now em.no{color:#FF8A70}
+.now em.own{color:#AFC2FF}
+.now em.intro{color:rgb(255 255 255 / .6)}
+.tk{position:relative;z-index:1;width:100%;margin-top:clamp(24px,5vh,56px)}
+.ticks{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.ticks button{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;padding-top:14px;position:relative;color:rgb(255 255 255 / .4);font-size:13px;transition:color .4s}
+.ticks button::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:rgb(255 255 255 / .14)}
+.ticks button i{position:absolute;left:0;top:0;height:2px;width:var(--f,0%);background:#fff}
+.ticks li.no button i{background:#FF8A70}
+.ticks time{display:block;font-variant-numeric:tabular-nums}
+.ticks span{display:block;margin-top:2px}
+.ticks li.past button{color:rgb(255 255 255 / .7)}
+.ticks li.on button,.ticks button:hover{color:#fff}
+.ticks button:focus-visible{outline:2px solid var(--blue);outline-offset:6px}
+
+/* 4b uses */
+.uses{padding-block:clamp(96px,12vw,170px)}
+.uses .say{max-width:17ch}
+.ulist{margin-top:clamp(56px,6vw,88px);border-top:1px solid var(--hair)}
+.use{display:grid;grid-template-columns:56px minmax(0,1fr) minmax(0,24em);gap:24px;align-items:center;padding:clamp(22px,2.8vw,38px) 0;border-bottom:1px solid var(--hair);transition:opacity .45s}
+.ulist:hover .use:not(:hover){opacity:.3}
+.use .i{color:var(--mute);font-variant-numeric:tabular-nums;align-self:start;padding-top:1.2em}
+.use h3{font:300 clamp(56px,8vw,136px)/.95 var(--serif);letter-spacing:-.035em;transition:transform .6s cubic-bezier(.2,.8,.2,1)}
+.use:hover h3{transform:translateX(28px)}
+.use p{color:var(--mute);font-size:17px}
+.use p b{display:block;color:var(--ink);font-weight:500;margin-bottom:4px}
+.use .thumb{display:none}
+.peek{position:fixed;left:0;top:0;width:300px;aspect-ratio:4/5;z-index:20;pointer-events:none;overflow:hidden;opacity:0;transition:opacity .35s;will-change:transform}
+.peek.on{opacity:1}
+.peek img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transform:scale(1.15);transition:opacity .45s,transform .9s cubic-bezier(.2,.8,.2,1)}
+.peek img.on{opacity:1;transform:none}
+
+/* 3 owner controls */
+.product{position:relative;overflow:hidden;color:#fff;background:radial-gradient(40% 50% at 76% 58%,rgb(233 205 186 / .5),transparent 70%),linear-gradient(168deg,#121730 0%,#232C59 42%,#46508A 74%,#7D78A4 100%);padding-block:clamp(96px,11vw,160px)}
+.pgrid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:6vw;align-items:center}
+.product .say{font-size:clamp(44px,5.2vw,84px)}
+.product .note{margin-top:24px;max-width:27em;font-size:18px;color:rgb(255 255 255 / .8)}
+.acts{list-style:none;margin:clamp(36px,4vw,56px) 0 0;padding:0;border-top:1px solid rgb(255 255 255 / .22)}
+.acts button{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:48px minmax(0,1fr);width:100%;padding:20px 0;border-bottom:1px solid rgb(255 255 255 / .22);position:relative;opacity:.5;transition:opacity .4s}
+.acts button.on,.acts button:hover{opacity:1}
+.acts button:focus-visible{outline:2px solid #fff;outline-offset:4px}
+.acts .i{grid-row:span 2;font-size:14px;color:rgb(255 255 255 / .7);padding-top:.7em;font-variant-numeric:tabular-nums}
+.acts b{font:300 clamp(26px,2.4vw,36px)/1.15 var(--serif);letter-spacing:-.01em}
+.acts small{font-size:15px;color:rgb(255 255 255 / .75);margin-top:4px}
+.acts .pr{position:absolute;left:0;bottom:-1px;height:1px;width:0;background:#fff}
+.acts button.on .pr{width:100%;transition:width var(--dur,6200ms) linear}
+.device{position:relative;z-index:1;justify-self:center;width:min(330px,80vw)}
+.ph{aspect-ratio:9/19.5;border-radius:56px;background:#0F1218;padding:11px;box-shadow:0 0 0 1px rgb(255 255 255 / .14) inset,0 60px 120px -40px rgb(6 8 14 / .8)}
+.scr{position:relative;height:100%;border-radius:46px;background:#F7F6F3;color:var(--ink);overflow:hidden;padding:16px 22px;font-size:15px}
+.sb{display:flex;justify-content:space-between;align-items:center;font-weight:500;font-size:14px;position:relative;padding:4px 6px 0}
+.sb i{position:absolute;left:50%;top:0;transform:translateX(-50%);width:92px;height:27px;border-radius:15px;background:#0F1218}
+.sb svg{width:40px;height:11px}
+.top{display:flex;justify-content:space-between;align-items:center;margin-top:26px;font-size:13px;color:var(--mute)}
+.top b{color:var(--ink);font-weight:500}
+.av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font:500 14px var(--sans);color:#fff;background:var(--blue);flex:none}
+.av.t{background:#0E9384}
+.av.o{background:var(--ink)}
+.scr .av{width:30px;height:30px;font-size:13px}
+.k{font-size:13px;color:var(--mute);margin-top:26px;transition:color .3s}
+.big{font:300 76px/1 var(--serif);letter-spacing:-.04em;margin-top:4px}
+.big small{font:400 18px var(--sans);color:var(--mute);letter-spacing:0;margin-left:6px}
+.why{font-size:13px;line-height:1.45;color:var(--mute);margin-top:8px;min-height:2.9em}
+.why b{color:var(--ink);font-weight:500}
+.why.flash{animation:fade .5s backwards}
+.pp{display:flex;align-items:center;gap:11px;padding:13px 0;border-bottom:1px solid var(--hair);transition:opacity .4s}
+.pp:first-of-type{margin-top:18px;border-top:1px solid var(--hair)}
+.pp div{flex:1;min-width:0}
+.pp b{display:block;font-weight:500;font-size:14px}
+.pp small{display:block;font-size:12px;line-height:1.35;color:var(--mute)}
+.pp em{font-style:normal;font-variant-numeric:tabular-nums;text-align:right;font-size:14px}
+.pp em small{display:block}
+.pp.off{opacity:.45}
+.sw{width:36px;height:21px;border-radius:11px;background:#16935C;position:relative;flex:none;transition:background .3s}
+.sw::after{content:"";position:absolute;top:2px;left:17px;width:17px;height:17px;border-radius:50%;background:#fff;transition:left .3s}
+.sw.off{background:#C9C5BC}
+.sw.off::after{left:2px}
+.pbtns{display:flex;gap:8px;margin-top:18px;transition:opacity .4s}
+.pb{flex:1;text-align:center;padding:11px 0;border-radius:999px;background:var(--ink);color:#fff;font-size:13px;font-weight:500}
+.pb.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px rgb(11 13 18 / .2)}
+.rec{margin-top:22px;font-size:12px;transition:opacity .4s}
+.rec p{color:var(--mute);margin-bottom:4px}
+.rec div{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--hair)}
+.rec b{font-weight:500}
+.scr.closed .pp,.scr.closed .pbtns,.scr.closed .rec{opacity:.3}
+.scr.closed .k{color:var(--coral)}
+.scrim{position:absolute;inset:0;background:rgb(11 13 18 / .32);opacity:0;transition:opacity .4s;pointer-events:none;z-index:2}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:3;background:#fff;border-radius:28px 28px 0 0;padding:12px 22px 30px;box-shadow:0 -20px 50px -10px rgb(11 13 18 / .3);transform:translateY(105%);transition:transform .55s cubic-bezier(.2,.8,.2,1)}
+.scr.up .sheet{transform:none}
+.scr.up .scrim{opacity:1}
+.sheet .gr{display:block;width:36px;height:4px;border-radius:2px;background:#D9D6CF;margin:0 auto 18px}
+.sheet h4{margin:0;font:400 23px/1.2 var(--serif)}
+.sheet p{font-size:13px;line-height:1.45;color:var(--mute);margin-top:8px}
+.sheet .amt{font:300 58px/1 var(--serif);color:var(--ink);letter-spacing:-.03em;margin-top:12px}
+.sheet .amt small{font:400 16px var(--sans);color:var(--mute);letter-spacing:0}
+.sheet .row{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--hair);font-size:13px}
+.sheet .row:first-of-type{margin-top:12px;border-top:1px solid var(--hair)}
+.sheet .row b{font-weight:500;font-variant-numeric:tabular-nums}
+.sheet .row.lk{color:var(--mute)}
+.sheet .go{display:block;margin-top:20px;text-align:center;padding:13px 0;border-radius:999px;background:var(--ink);color:#fff;font-size:14px;font-weight:500}
+.sheet .go.red{background:var(--coral)}
+.toast{position:absolute;left:12px;right:12px;top:44px;box-shadow:0 12px 30px -10px rgb(11 13 18 / .5);z-index:4;display:flex;gap:10px;align-items:center;background:var(--ink);color:#fff;border-radius:16px;padding:12px 14px;font-size:13px;transform:translateY(-160%);opacity:0;transition:transform .5s cubic-bezier(.2,.8,.2,1),opacity .4s}
+.toast.on{transform:none;opacity:1}
+.toast i{width:8px;height:8px;border-radius:50%;background:#3CCB8A;flex:none}
+.tap{position:absolute;z-index:5;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgb(11 13 18 / .16);border:2px solid rgb(11 13 18 / .4);pointer-events:none;opacity:0}
+.tap.go{animation:tap .75s ease-out}
+@keyframes tap{0%{opacity:0;transform:scale(.4)}30%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.5)}}
+
+/* 4 people */
+.people{background:var(--ink);color:#fff}
+.people .head{padding-block:clamp(96px,11vw,160px) clamp(48px,5vw,72px)}
+.duo{display:grid;grid-template-columns:1fr 1fr}
+.por{position:relative;height:clamp(560px,52vw,820px);overflow:hidden}
+.por img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform 1.6s cubic-bezier(.2,.8,.2,1)}
+.por:hover img{transform:scale(1.03)}
+.por::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 45%,rgb(0 0 0 / .78) 100%)}
+.por .cap{position:absolute;z-index:1;left:clamp(20px,3.4vw,48px);right:clamp(20px,3.4vw,48px);bottom:clamp(24px,3.4vw,44px)}
+.por h3{font:300 clamp(48px,5vw,84px)/1 var(--serif);letter-spacing:-.02em}
+.por dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:20px 0 0;padding-top:16px;border-top:1px solid rgb(255 255 255 / .28)}
+.por dt{font-size:13px;color:rgb(255 255 255 / .62)}
+.por dd{margin:2px 0 0;font-size:17px;font-weight:500}
+.por dd.lim{color:#AFC2FF}
+.por dd.lim.t{color:#8FE3D7}
+
+/* 5 refuse */
+.refuse{background:var(--ink);color:#fff;padding-block:clamp(96px,12vw,170px);border-top:1px solid var(--hair-d)}
+.inst{margin-top:clamp(56px,6vw,88px)}
+.who{display:flex;gap:28px;font-size:18px;border-bottom:1px solid var(--hair-d)}
+.who button{all:unset;cursor:pointer;padding:0 0 16px;color:rgb(255 255 255 / .5);display:flex;gap:10px;align-items:center;border-bottom:2px solid transparent;margin-bottom:-1px;min-height:44px}
+.who button[aria-pressed=true]{color:#fff;border-color:#fff}
+.who button:focus-visible{outline:2px solid var(--blue);outline-offset:4px}
+.who .av{width:26px;height:26px;font-size:12px}
+.amount{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 20px;margin-top:40px}
+.amount output{font:300 clamp(96px,15vw,240px)/.85 var(--serif);letter-spacing:-.05em}
+.amount span{font-size:clamp(18px,1.6vw,22px);color:rgb(255 255 255 / .6)}
+.amount span b{color:#fff;font-weight:500}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:48px;background:transparent;margin:28px 0 0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:linear-gradient(90deg,#fff var(--p,20%),rgb(255 255 255 / .18) var(--p,20%))}
+input[type=range]::-moz-range-track{height:2px;background:rgb(255 255 255 / .18)}
+input[type=range]::-moz-range-progress{height:2px;background:#fff}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:#fff;margin-top:-13px;box-shadow:0 0 0 8px rgb(255 255 255 / .12)}
+input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radius:50%;background:#fff;box-shadow:0 0 0 8px rgb(255 255 255 / .12)}
+.ruler{position:relative;margin-top:24px;padding-top:58px}
+.bars{display:grid;grid-template-columns:repeat(40,minmax(0,1fr));gap:4px;height:clamp(56px,7vw,88px)}
+.bars i{border-radius:4px;border:1px solid rgb(255 255 255 / .16);background:rgb(255 255 255 / .02);transition:background .2s,border-color .2s,box-shadow .2s}
+.bars i.f{background:#3A63F0;border-color:#5C80FF;box-shadow:0 0 16px -4px rgb(58 99 240 / .9)}
+.ruler.t .bars i.f{background:#0E9384;border-color:#22B5A3;box-shadow:0 0 16px -4px rgb(14 147 132 / .9)}
+.bars i.x{background:#FF5B3A;border-color:#FF7A5E;box-shadow:0 0 18px -4px #FF5B3A;animation:buzz .35s}
+@keyframes buzz{50%{transform:translateY(-4px)}}
+.mk{position:absolute;top:0;bottom:-12px;width:0;border-left:1px dashed rgb(255 255 255 / .55);transition:left .4s cubic-bezier(.2,.8,.2,1)}
+.mk span{position:absolute;left:8px;top:var(--y,0);white-space:nowrap;font-size:13px;line-height:1.3;color:rgb(255 255 255 / .7)}
+.mk.r span{left:auto;right:8px;text-align:right}
+.mk span b{color:#fff;font-weight:500}
+.mk.no{border-color:#FF8A70}
+.mk.no span,.mk.no span b{color:#FF8A70}
+.scale{display:flex;justify-content:space-between;margin-top:16px;font-size:12px;color:rgb(255 255 255 / .45);font-variant-numeric:tabular-nums}
+.verdict{margin-top:40px;font:300 clamp(30px,3.4vw,52px)/1.12 var(--serif);max-width:22ch;transition:color .3s}
+.verdict.no{color:#FF8A70}
+.checks{list-style:none;margin:32px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--hair-d)}
+.checks li{padding:16px 16px 0 0;font-size:14px;color:rgb(255 255 255 / .55)}
+.checks b{display:flex;align-items:center;gap:8px;margin-top:4px;color:#fff;font-weight:500;font-size:17px;font-variant-numeric:tabular-nums}
+.checks b::before{content:"";width:7px;height:7px;border-radius:50%;background:#3CCB8A}
+.checks li.no b{color:#FF8A70}
+.checks li.no b::before{background:#FF5B3A}
+.codes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:40px;align-items:end;margin-top:clamp(72px,8vw,120px);padding-top:36px;border-top:1px solid var(--hair-d)}
+.codes small{display:block;font-size:14px;color:rgb(255 255 255 / .55)}
+.codes b{display:block;font:300 clamp(56px,6vw,96px)/1 var(--serif);letter-spacing:-.03em;color:#FF8A70;margin-top:6px}
+.codes p{color:rgb(255 255 255 / .72);margin-top:12px;max-width:22em}
+.codes a{color:#fff;font-size:15px;white-space:nowrap;text-decoration:none;border-bottom:1px solid rgb(255 255 255 / .4);padding-bottom:3px}
+.codes a:hover{border-color:#fff}
+
+/* 6 proof */
+.proof{padding-block:clamp(96px,12vw,170px)}
+.proof .row1{display:flex;justify-content:space-between;align-items:end;gap:32px;flex-wrap:wrap}
+.proof .row1 p{max-width:26em;color:var(--mute);font-size:18px}
+.led{margin-top:clamp(56px,6vw,88px);border-top:1px solid var(--ink)}
+.tx{display:grid;grid-template-columns:48px minmax(0,1.3fr) minmax(0,1.6fr) 110px 130px 150px;gap:20px;align-items:baseline;padding:20px 0;border-bottom:1px solid var(--hair)}
+.tx .i{color:var(--mute);font-variant-numeric:tabular-nums}
+.tx h3{font:400 clamp(22px,2vw,28px)/1.15 var(--serif)}
+.tx p{color:var(--mute);font-size:15px}
+.tx .a{text-align:right;font-variant-numeric:tabular-nums;font-weight:500}
+.tx .a.in{color:#1F8A5B}
+.tx .b{text-align:right;color:var(--mute);font-variant-numeric:tabular-nums;font-size:15px}
+.tx a{text-align:right;font-size:14px;color:var(--ink);text-decoration:none;border-bottom:1px solid var(--hair);justify-self:end;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.tx a:hover{border-color:var(--ink)}
+.tx.hd{padding:14px 0;font-size:13px;color:var(--mute)}
+.tx.hd span:nth-child(n+4){text-align:right}
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:56px}
+.sum div{border-top:1px solid var(--ink);padding-top:18px}
+.sum b{display:block;font:300 clamp(40px,4.2vw,64px)/1 var(--serif);letter-spacing:-.02em}
+.sum span{display:block;color:var(--mute);margin-top:10px;font-size:15px;max-width:24em}
+.caveat{margin-top:44px;font-size:15px;color:var(--mute)}
+.caveat b{color:var(--coral);font-weight:500}
+
+/* 7 close */
+.close{display:grid;grid-template-columns:1fr 1fr;background:var(--ink);color:#fff;min-height:min(100svh,920px)}
+.close figure{margin:0;position:relative;overflow:hidden}
+.close img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%}
+.close .txt{display:flex;flex-direction:column;justify-content:space-between;padding:clamp(56px,7vw,110px) max(5vw,20px)}
+.close .say{font-size:clamp(52px,6.6vw,112px)}
+.close .ctas{display:flex;gap:12px;flex-wrap:wrap;margin-top:40px}
+.close .fine{font-size:14px;color:rgb(255 255 255 / .5);display:flex;gap:10px 24px;flex-wrap:wrap;margin-top:56px}
+.close .fine a{text-decoration:none}
+.close .fine a:hover{color:#fff}
+
+.rv{opacity:0;transform:translateY(24px);transition:opacity 1s,transform 1s cubic-bezier(.2,.8,.2,1)}
+.rv.in{opacity:1;transform:none}
+
+@media (max-width:1000px),(hover:none){
+  .peek{display:none}
+  .use{grid-template-columns:minmax(0,1fr);gap:10px}
+  .use .i{padding-top:0}
+  .use .thumb{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;margin-top:10px}
+}
+@media (max-width:1000px){
+  .nav ul,.nav .end a:not(.btn){display:none}
+  .notice{top:auto;bottom:240px;right:max(5vw,20px)}
+  .rule{grid-template-columns:minmax(0,1fr);gap:8px}
+  .rule div{padding-bottom:0}
+  .pgrid{grid-template-columns:minmax(0,1fr);gap:56px}
+  .rule h3{white-space:normal}
+  .codes{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .codes a{grid-column:1/-1;justify-self:start}
+  .tx{grid-template-columns:32px minmax(0,1fr) auto;gap:4px 14px}
+  .tx p{grid-column:2/-1}
+  .tx .a{grid-row:1;grid-column:3}
+  .tx .b{grid-column:2;text-align:left}
+  .tx a{grid-column:3;grid-row:3}
+  .tx.hd{display:none}
+  .sum{grid-template-columns:minmax(0,1fr)}
+  .close{grid-template-columns:minmax(0,1fr)}
+  .close figure{height:70vw;max-height:560px}
+}
+@media (max-width:760px){
+  .stage{grid-template-columns:minmax(0,1fr);gap:16px;padding-top:64px}
+  .pin h2{font-size:22px}
+  .meter .lbl{margin-top:12px;margin-bottom:6px}
+  .meter .n{font-size:clamp(80px,24vw,118px)}
+  .sp{margin-top:12px;gap:8px 28px}
+  .lg{font-size:12px;gap:6px 14px;margin-top:12px}
+  .lg .u{display:none}
+  .now{min-height:6.6em;margin-top:12px}
+  .now p{font-size:20px}
+  .tk{margin-top:10px}
+  .ticks{gap:6px}
+  .ticks span{display:none}
+  .ticks button{font-size:11px;padding-top:10px}
+}
+@media (max-width:700px){
+  .hero img{transform:scale(1.5) translate(4%,14%)}
+  .duo{grid-template-columns:minmax(0,1fr)}
+  .hero h1{font-size:clamp(50px,14vw,72px)}
+  .hero .ctas .btn{flex:1;justify-content:center}
+  .notice{position:relative;inset:auto;width:auto;margin-bottom:28px;align-self:end}
+  .por dl{grid-template-columns:1fr 1fr}
+  .por dl div:last-child{grid-column:1/-1}
+  .rule div svg{display:none}
+  .bars{gap:2px;height:52px}
+  .bars i{border-radius:2px}
+  .mk span{font-size:11px}
+  .checks{grid-template-columns:1fr 1fr}
+  .checks li{padding-bottom:12px}
+  .codes{grid-template-columns:minmax(0,1fr);gap:28px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.rv{opacity:1;transform:none}.story{height:auto}.pin{position:relative;height:auto;padding-block:120px}}
+</style>
+</head>
+<body>
+<header class="nav" id="nav">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="QuotaCell home"><svg viewBox="0 0 425 390" aria-hidden="true"><path d="M69 99C47 80 43 58 54 39 66 17 87 12 111 19L334 81C358 88 366 104 366 126V169C366 191 355 201 333 206L213 229C194 233 184 228 170 218Z"/><path d="M38 161C39 140 58 133 76 143L155 203C174 218 178 233 171 253L143 344C138 363 127 371 110 371H62C39 371 27 359 27 336V188C27 177 30 168 38 161Z"/><path d="M239 269 338 244C363 238 383 253 391 271 396 281 396 291 396 300V335C396 359 383 371 359 371H194C170 371 162 354 170 334L185 299C194 279 212 273 239 269Z"/></svg>QuotaCell</a>
+    <ul><li><a href="#rules">How it works</a></li><li><a href="#uses">Who it's for</a></li><li><a href="#try">Try it</a></li><li><a href="#proof">Proof</a></li></ul>
+    <div class="end"><a href="https://github.com/Ticoworld/QuotaCell">GitHub</a><a class="btn" href="app.html">Open app</a></div>
+  </div>
+</header>
+
+<main id="top">
+<!-- 1. The promise -->
+<section class="hero" id="hero">
+  <div class="glow" id="glow"></div>
+  <div class="bg"><img src="assets/key.jpg" alt="A single silver key on a dark surface, its reflection glowing below it" fetchpriority="high"></div>
+  <div class="wrap">
+    <h1><span class="ln"><span>Give them a budget.</span></span><span class="ln m"><span>Keep the keys.</span></span></h1>
+    <div class="notice" id="notice" aria-live="polite">
+      <span class="ic"><svg viewBox="0 0 425 390" aria-hidden="true"><path d="M69 99C47 80 43 58 54 39 66 17 87 12 111 19L334 81C358 88 366 104 366 126V169C366 191 355 201 333 206L213 229C194 233 184 228 170 218Z"/><path d="M38 161C39 140 58 133 76 143L155 203C174 218 178 233 171 253L143 344C138 363 127 371 110 371H62C39 371 27 359 27 336V188C27 177 30 168 38 161Z"/><path d="M239 269 338 244C363 238 383 253 391 271 396 281 396 291 396 300V335C396 359 383 371 359 371H194C170 371 162 354 170 334L185 299C194 279 212 273 239 269Z"/></svg></span>
+      <div style="flex:1"><div class="t"><span>QuotaCell</span><span>now</span></div><p id="n-text">Maya paid <b>Hosting provider</b> 75 CKB</p><span class="st" id="n-st">Approved · 264 CKB left to share</span></div>
+    </div>
+    <div class="foot">
+      <div>
+        <p class="lede">A shared spending account on CKB. Two people spend from one balance, only as much as you allow and only to the payees you approve.</p>
+        <div class="ctas"><a class="btn light" href="app.html#create">Create a Pocket<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a><a class="btn ghost" href="app.html#visitor">See a live Pocket</a></div>
+      </div>
+      <a class="proofline" href="#proof"><i></i>9 public transactions on CKB testnet</a>
+    </div>
+  </div>
+</section>
+
+<!-- 2. The four decisions -->
+<section class="rules" id="rules">
+  <div class="wrap">
+    <h2 class="say rv">You decide four things.<span>CKB enforces every one.</span></h2>
+    <div class="list">
+      <div class="rule rv"><h3>How much</h3><div><svg viewBox="0 0 40 16" aria-hidden="true"><path d="M0 8h38M31 1l7 7-7 7"/></svg><p><b class="num">400 CKB</b><small>The most Maya can ever spend</small></p></div></div>
+      <div class="rule rv"><h3>How much at once</h3><div><svg viewBox="0 0 40 16" aria-hidden="true"><path d="M0 8h38M31 1l7 7-7 7"/></svg><p><b class="num">150 CKB</b><small>Her cap on any single payment</small></p></div></div>
+      <div class="rule rv"><h3>To whom</h3><div><svg viewBox="0 0 40 16" aria-hidden="true"><path d="M0 8h38M31 1l7 7-7 7"/></svg><p><b>Hosting provider</b><small>The only place her money can go</small></p></div></div>
+      <div class="rule rv"><h3>Until when</h3><div><svg viewBox="0 0 40 16" aria-hidden="true"><path d="M0 8h38M31 1l7 7-7 7"/></svg><p><b>Until you pause her</b><small>One signature, effective at once</small></p></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 2b. One afternoon -->
+<section class="story" id="story" aria-label="One afternoon in a Pocket">
+  <div class="pin">
+    <div class="wrap stage">
+      <div class="meter">
+        <h2>One afternoon, one Pocket.<span>Every payment checked by CKB.</span></h2>
+        <p class="lbl">Shared limit left</p>
+        <p class="n num" aria-live="polite"><span id="sn">339</span><small>CKB</small></p>
+        <div class="sp">
+          <div id="spm"><b><span class="av">M</span>Maya</b><span class="q" id="spm-t">220 of 400 CKB left</span></div>
+          <div id="spt"><b><span class="av t">T</span>Tomás</b><span class="q" id="spt-t">219 of 300 CKB left</span></div>
+        </div>
+      </div>
+      <div class="board">
+        <div class="cells" id="cells" role="img" aria-label="The 600 CKB shared limit drawn as 60 squares of 10 CKB each"></div>
+        <p class="lg"><span><i class="c m"></i>Maya spent</span><span><i class="c t"></i>Tomás spent</span><span><i class="c"></i>Still available</span><span class="u">1 square = 10 CKB</span></p>
+        <div class="now" id="now" aria-live="polite"></div>
+      </div>
+    </div>
+    <div class="wrap tk"><ol class="ticks" id="ticks" aria-label="Moments in the afternoon"></ol></div>
+  </div>
+</section>
+<!-- 3. The owner's controls -->
+<section class="product" id="product">
+  <div class="wrap pgrid">
+    <div>
+      <h2 class="say rv">Change your mind.<span>Any time, one step.</span></h2>
+      <p class="note rv">You stay the owner. Pause someone, top up, or close the whole Pocket and take the money back. Each change is one signature in your own wallet.</p>
+      <ol class="acts rv" id="acts">
+        <li><button type="button" data-a="pause"><span class="i">01</span><b>Pause a spender</b><small>Tomás stops at once. Maya carries on.</small><i class="pr"></i></button></li>
+        <li><button type="button" data-a="dep"><span class="i">02</span><b>Add money</b><small>The balance grows. The limits don't reset.</small><i class="pr"></i></button></li>
+        <li><button type="button" data-a="close"><span class="i">03</span><b>Close and recover</b><small>Your balance and most of the setup deposit come back.</small><i class="pr"></i></button></li>
+      </ol>
+    </div>
+    <div class="device" id="device" role="img" aria-label="The owner's view of the Pocket in the QuotaCell app, acting out the selected change">
+      <div class="ph"><div class="scr" id="scr">
+        <div class="sb"><span>9:41</span><i></i><svg viewBox="0 0 44 12"><rect x="0" y="7" width="3" height="5" rx="1" fill="#0B0D12"/><rect x="5" y="5" width="3" height="7" rx="1" fill="#0B0D12"/><rect x="10" y="3" width="3" height="9" rx="1" fill="#0B0D12"/><rect x="15" y="1" width="3" height="11" rx="1" fill="#0B0D12"/><rect x="25" y="1.5" width="17" height="9" rx="2.5" fill="none" stroke="#0B0D12"/><rect x="27" y="3.5" width="12" height="5" rx="1" fill="#0B0D12"/></svg></div>
+        <div class="top"><span>Pocket · <b>Studio operations</b></span><span class="av o">O</span></div>
+        <p class="k" id="pk">Available to spend now</p>
+        <p class="big num"><span id="pv">203</span><small>CKB</small></p>
+        <p class="why" id="pw"></p>
+        <div class="pp" id="r-m"><span class="av">M</span><div><b>Maya</b><small>Hosting provider · 150 a time</small></div><em class="num">145<small>left</small></em><span class="sw"></span></div>
+        <div class="pp" id="r-t"><span class="av t">T</span><div><b>Tomás</b><small id="t-sub">Design contractor · 100 a time</small></div><em class="num">158<small>left</small></em><span class="sw" id="t-sw"></span></div>
+        <div class="pbtns"><span class="pb" id="b-dep">Add money</span><span class="pb ghost" id="b-close">Close Pocket</span></div>
+        <div class="rec"><p>Today</p><div><span>Tomás → Design contractor</span><b class="num">−61</b></div><div><span>Maya → Hosting provider</span><b class="num">−75</b></div></div>
+        <div class="toast" id="toast"><i></i><span></span></div>
+        <div class="scrim"></div>
+        <div class="sheet" id="sheet"></div>
+        <i class="tap" id="tap"></i>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 4. The people -->
+<section class="people" id="people">
+  <div class="wrap head"><h2 class="say rv">Two people. Two budgets.<span>One balance you control.</span></h2></div>
+  <div class="duo">
+    <figure class="por" style="margin:0">
+      <img src="assets/maya.jpg" alt="A woman in a sweater working at a laptop on a desk by a window" loading="lazy" style="object-position:50% 40%">
+      <figcaption class="cap"><h3>Maya</h3><dl><div><dt>Can pay</dt><dd>Hosting provider</dd></div><div><dt>At most</dt><dd class="num">150 CKB a time</dd></div><div><dt>Left to spend</dt><dd class="lim num">220 of 400 CKB</dd></div></dl></figcaption>
+    </figure>
+    <figure class="por" style="margin:0">
+      <img src="assets/tomas.jpg" alt="A designer in a beanie drawing on a large sheet of paper" loading="lazy" style="object-position:50% 30%">
+      <figcaption class="cap"><h3>Tomás</h3><dl><div><dt>Can pay</dt><dd>Design contractor</dd></div><div><dt>At most</dt><dd class="num">100 CKB a time</dd></div><div><dt>Left to spend</dt><dd class="lim t num">219 of 300 CKB</dd></div></dl></figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- 4b. Who it's for -->
+<section class="uses" id="uses">
+  <div class="wrap">
+    <h2 class="say rv">For anyone who pays<span>for things together.</span></h2>
+    <div class="ulist" id="ulist">
+      <div class="use rv" data-img="assets/studios.jpg"><span class="i">01</span><h3>Studios</h3><p><b>Contractors, paid on time</b>Each freelancer can draw their agreed rate, from the project budget and nothing more.</p><img class="thumb" src="assets/studios.jpg" alt="Two fashion designers working in a studio" loading="lazy"></div>
+      <div class="use rv" data-img="assets/apps.jpg"><span class="i">02</span><h3>App teams</h3><p><b>Infrastructure, never stuck</b>The engineer on call pays the hosting bill, and the money can only go to the host.</p><img class="thumb" src="assets/apps.jpg" alt="Server racks with network cables and lights" loading="lazy"></div>
+      <div class="use rv" data-img="assets/communities.jpg"><span class="i">03</span><h3>Communities</h3><p><b>Small budgets, shared openly</b>Organisers spend on the venue and supplies the group agreed to, with every payment on chain.</p><img class="thumb" src="assets/communities.jpg" alt="People making wreaths together at a long workshop table" loading="lazy"></div>
+    </div>
+  </div>
+  <div class="peek" id="peek" aria-hidden="true"><img src="assets/studios.jpg" alt=""><img src="assets/apps.jpg" alt=""><img src="assets/communities.jpg" alt=""></div>
+</section>
+
+<!-- 5. The refusal -->
+<section class="refuse" id="try">
+  <div class="wrap">
+    <h2 class="say rv">Try to overspend.<span>The network won't let you.</span></h2>
+    <div class="inst rv">
+      <div class="who" role="group" aria-label="Who is paying"><button type="button" id="w-a" aria-pressed="true"><span class="av">M</span>Maya pays</button><button type="button" id="w-b" aria-pressed="false"><span class="av t">T</span>Tomás pays</button></div>
+      <label class="amount" for="amt"><output id="out" class="num">180</output><span>CKB to <b id="payee">Hosting provider</b></span></label>
+      <input type="range" id="amt" min="61" max="400" value="180" aria-label="Payment amount in CKB">
+      <div class="ruler" id="ruler" aria-hidden="true"><div class="bars" id="bars"></div><div id="marks"></div></div>
+      <div class="scale" aria-hidden="true"><span>0</span><span>100</span><span>200</span><span>300</span><span>400 CKB</span></div>
+      <p class="verdict" id="verdict" role="status" aria-live="polite"></p>
+      <ul class="checks" id="checks"></ul>
+    </div>
+    <div class="codes rv">
+      <div><small>Payment past the shared limit</small><b>Error 10</b><p>What CKB answered in testing. The transaction was rejected and nothing moved.</p></div>
+      <div><small>Payment from a paused spender</small><b>Error 17</b><p>Same result. A paused spender's signature unlocks nothing.</p></div>
+      <a href="https://github.com/Ticoworld/QuotaCell/blob/main/examples/local-chain/WO18_PUBLIC_CLOSEOUT_20261115.md">Read the test record ↗</a>
+    </div>
+  </div>
+</section>
+
+<!-- 6. The proof -->
+<section class="proof" id="proof">
+  <div class="wrap">
+    <div class="row1"><h2 class="say rv">Nine transactions.<span>All of them public.</span></h2><p class="rv">A Pocket's whole life on CKB's Pudge testnet, from creation to closing. Open any of them on the explorer.</p></div>
+    <div class="led" id="led">
+      <div class="tx hd"><span>#</span><span>Step</span><span>What happened</span><span>CKB</span><span>Block</span><span>Transaction</span></div>
+    </div>
+    <div class="sum">
+      <div class="rv"><b class="num">0.0164 CKB</b><span>Network fees for the Pocket's entire life</span></div>
+      <div class="rv"><b class="num">466 CKB</b><span>Of the 600 CKB setup deposit returned when it closed</span></div>
+      <div class="rv"><b class="num">0</b><span>Custodians. Every transaction was signed in the signer's own wallet</span></div>
+    </div>
+    <p class="caveat"><b>Experimental.</b> Not audited, testnet only. Don't hold real value with it yet.</p>
+  </div>
+</section>
+
+<!-- 7. The invitation -->
+<section class="close">
+  <figure><img src="assets/owner.jpg" alt="A woman at her desk looking straight at the camera, arms folded" loading="lazy"></figure>
+  <div class="txt">
+    <div>
+      <h2 class="say rv">Hand out money.<span>Not control.</span></h2>
+      <div class="ctas rv"><a class="btn light" href="app.html#create">Create a Pocket<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a><a class="btn ghost" href="https://talk.nervos.org/t/dis-quotacell-shared-spending-accounts-for-teams-and-applications-on-ckb/11447">Read the proposal</a></div>
+    </div>
+    <div class="fine"><span>QuotaCell · Apache-2.0</span><a href="app.html">App prototype</a><a href="https://github.com/Ticoworld/QuotaCell">GitHub</a><a href="https://talk.nervos.org/t/dis-quotacell-shared-spending-accounts-for-teams-and-applications-on-ckb/11447">Nervos Talk</a><span>Design preview · product data is sample data · photos via Unsplash</span></div>
+  </div>
+</section>
+</main>
+
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Nav turns solid once the hero is behind it
+  const nav = $('nav'), hero = $('hero');
+  const navObs = new IntersectionObserver(([e]) => nav.classList.toggle('solid', !e.isIntersecting), {rootMargin: '-72px 0px 0px 0px'});
+  navObs.observe(hero);
+  const darkSel = '.hero,.story,.product,.people,.refuse,.close';
+  let navTick = false;
+  const navTone = () => { const el = document.elementFromPoint(innerWidth / 2, 90); nav.classList.toggle('dk', !!(el && el.closest(darkSel))); navTick = false; };
+  addEventListener('scroll', () => { if (!navTick) { navTick = true; requestAnimationFrame(navTone); } }, {passive: true});
+  navTone();
+
+  const reveal = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); reveal.unobserve(e.target); } }), {threshold: .15});
+  document.querySelectorAll('.rv').forEach(el => reveal.observe(el));
+
+  // Hero notice: payments within limits, then a refusal
+  const notes = [
+    ['Maya paid <b>Hosting provider</b> 75 CKB', 'Approved · 264 CKB left to share', ''],
+    ['Tomás paid <b>Design contractor</b> 61 CKB', 'Approved · 203 CKB left to share', ''],
+    ['Tomás tried to pay <b>120 CKB</b>', 'Refused by CKB · over his 100 CKB cap', 'no']
+  ];
+  let ni = 0, nTimer;
+  const notice = $('notice');
+  function nextNote() {
+    notice.classList.add('out');
+    setTimeout(() => {
+      ni = (ni + 1) % notes.length;
+      const [t, s, k] = notes[ni];
+      $('n-text').innerHTML = t; $('n-st').textContent = s;
+      notice.className = 'notice' + (k ? ' ' + k : '');
+    }, 600);
+  }
+  if (!reduce) {
+    const heroObs = new IntersectionObserver(([e]) => { clearInterval(nTimer); if (e.isIntersecting) nTimer = setInterval(nextNote, 3600); });
+    heroObs.observe(hero);
+  }
+
+  // Hero light follows the pointer
+  const glow = $('glow');
+  if (matchMedia('(pointer: fine)').matches && !reduce) hero.addEventListener('pointermove', e => { const r = hero.getBoundingClientRect(); glow.style.setProperty('--x', (e.clientX - r.left) + 'px'); glow.style.setProperty('--y', (e.clientY - r.top) + 'px'); });
+
+  // Story: one afternoon, driven by scroll. The 600 CKB shared limit is drawn as 60 cells of 10 CKB.
+  const ST = [
+    {t: '09:00', lab: 'Start', h: 'The Pocket holds 739 CKB. Between them, Maya and Tomás can still spend 339.', s: 'Your rules are live on CKB', k: 'intro', left: 339, m: 180, tt: 81},
+    {t: '10:12', lab: 'Maya pays', h: 'Maya pays Hosting provider 75 CKB.', s: 'Approved · inside her 150 CKB cap', k: 'ok', left: 264, m: 255, tt: 81, add: ['m', 8]},
+    {t: '11:40', lab: 'Tomás pays', h: 'Tomás pays Design contractor 61 CKB.', s: 'Approved · inside his 100 CKB cap', k: 'ok', left: 203, m: 255, tt: 142, add: ['t', 6]},
+    {t: '14:05', lab: 'Too much', h: 'Tomás tries to send 120 CKB.', s: 'Refused by CKB · over his 100 CKB cap', k: 'no', left: 203, m: 255, tt: 142, tryN: 12},
+    {t: '15:30', lab: 'Wrong payee', h: 'Maya tries to pay an address you never approved.', s: 'Refused by CKB · not her approved payee', k: 'no', left: 203, m: 255, tt: 142, tryN: 5},
+    {t: '16:02', lab: 'Paused', h: 'You pause Tomás. One signature, done.', s: 'Maya can still spend · Tomás cannot', k: 'own', left: 203, m: 255, tt: 142, off: true}
+  ];
+  const N = ST.length, story = $('story'), sn = $('sn'), cellsEl = $('cells'), now = $('now'), ticks = $('ticks');
+  cellsEl.innerHTML = '<i class="c"></i>'.repeat(60);
+  const C = [...cellsEl.children];
+  const TOMAS_BEFORE = [2, 6, 9, 13, 16, 19, 22, 24];
+  function owners(i) {
+    const o = Array(60).fill('');
+    for (let j = 0; j < 26; j++) o[j] = TOMAS_BEFORE.includes(j) ? 't' : 'm';
+    let n = 26;
+    for (let k = 1; k <= i; k++) { const a = ST[k].add; if (a) for (let q = 0; q < a[1]; q++) o[n++] = a[0]; }
+    return [o, n];
+  }
+  ticks.innerHTML = ST.map((x, i) => `<li class="${x.k}"><button type="button" aria-label="${x.t}: ${x.lab}"><i></i><time>${x.t}</time><span>${x.lab}</span></button></li>`).join('');
+  const T = [...ticks.children];
+  let cur = -1, shown = 339, raf;
+  function count(to) {
+    cancelAnimationFrame(raf);
+    const from = shown, t0 = performance.now(), d = 900;
+    const step = t => { const k = Math.min(1, (t - t0) / d), e = 1 - Math.pow(1 - k, 3); shown = Math.round(from + (to - from) * e); sn.textContent = shown; if (k < 1) raf = requestAnimationFrame(step); };
+    raf = requestAnimationFrame(step);
+  }
+  function show(i) {
+    if (i === cur) return;
+    const x = ST[i], fwd = i > cur, [o, n] = owners(i);
+    if (x.tryN) { C.forEach(c => c.classList.remove('try')); void cellsEl.offsetWidth; }
+    let k = 0;
+    C.forEach((c, j) => {
+      let cls = 'c' + (o[j] ? ' ' + o[j] : '') + (o[j] === 't' && x.off ? ' off' : '');
+      const trying = x.tryN && j >= n && j < n + x.tryN;
+      const fresh = fwd && o[j] && !c.classList.contains(o[j]);
+      if (trying) cls += ' try';
+      if (fresh) cls += ' pop';
+      c.style.setProperty('--d', (trying || fresh) ? (k++ * 55) + 'ms' : '0ms');
+      c.className = cls;
+    });
+    story.classList.toggle('no', x.k === 'no');
+    if (x.k === 'no' && fwd && !reduce) { sn.parentElement.classList.remove('shake'); void sn.offsetWidth; sn.parentElement.classList.add('shake'); }
+    if (reduce) { shown = x.left; sn.textContent = x.left; } else count(x.left);
+    now.innerHTML = `<time>${x.t}</time><p>${x.h}</p><em class="${x.k}">${x.s}</em>`;
+    now.classList.remove('in'); void now.offsetWidth; now.classList.add('in');
+    $('spm-t').textContent = `${400 - x.m} of 400 CKB left`;
+    $('spt-t').textContent = x.off ? 'Paused by you' : `${300 - x.tt} of 300 CKB left`;
+    $('spt').classList.toggle('off', !!x.off);
+    T.forEach((li, j) => { li.classList.toggle('on', j === i); li.classList.toggle('past', j < i); });
+    cur = i;
+  }
+  const span = () => story.offsetHeight - innerHeight;
+  T.forEach((li, j) => li.firstChild.addEventListener('click', () => {
+    if (reduce) { show(j); T.forEach((l, q) => l.firstChild.style.setProperty('--f', q <= j ? '100%' : '0%')); return; }
+    scrollTo({top: story.offsetTop + span() * ((j + .4) / (N * 1.08)), behavior: 'smooth'});
+  }));
+  if (reduce) { show(N - 1); story.classList.remove('no'); T.forEach(l => l.firstChild.style.setProperty('--f', '100%')); }
+  else {
+    let tick = false;
+    const onStory = () => {
+      const r = story.getBoundingClientRect();
+      const pos = Math.min(1, Math.max(0, -r.top / span())) * N * 1.08;
+      const i = Math.min(N - 1, Math.floor(pos));
+      T.forEach((l, j) => l.firstChild.style.setProperty('--f', (j < i ? 100 : j > i ? 0 : Math.min(1, pos - i) * 100) + '%'));
+      show(i);
+      tick = false;
+    };
+    addEventListener('scroll', () => { if (!tick) { tick = true; requestAnimationFrame(onStory); } }, {passive: true});
+    addEventListener('resize', onStory);
+    onStory();
+  }
+
+  // Who it's for: a photo follows the pointer over the list
+  const peek = $('peek'), ulist = $('ulist'), pimgs = [...peek.children];
+  const canPeek = matchMedia('(hover: hover) and (min-width: 1001px)');
+  if (!reduce) {
+    let tx = 0, ty = 0, x = 0, y = 0, vx = 0, on = false, loop;
+    const frame = () => { const nx = x + (tx - x) * .14; vx = nx - x; x = nx; y += (ty - y) * .14; peek.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-55%) rotate(${Math.max(-8, Math.min(8, vx * .4))}deg)`; if (on || Math.abs(tx - x) > .5) loop = requestAnimationFrame(frame); };
+    ulist.addEventListener('pointerenter', e => { if (!canPeek.matches) return; on = true; x = tx = e.clientX; y = ty = e.clientY; peek.classList.add('on'); cancelAnimationFrame(loop); loop = requestAnimationFrame(frame); });
+    ulist.addEventListener('pointermove', e => { tx = e.clientX; ty = e.clientY; });
+    ulist.addEventListener('pointerleave', () => { on = false; peek.classList.remove('on'); });
+    ulist.querySelectorAll('.use').forEach((u, i) => u.addEventListener('pointerenter', () => pimgs.forEach((im, j) => im.classList.toggle('on', i === j))));
+  }
+
+  // Owner controls: the phone acts out pause, deposit and close
+  const scr = $('scr'), pv = $('pv'), pw = $('pw'), pk = $('pk'), sheet = $('sheet'), toast = $('toast'), tap = $('tap');
+  const actBtns = [...document.querySelectorAll('#acts button')];
+  const BASE_WHY = 'Balance is <b>603 CKB</b>. The shared limit is holding the rest.';
+  let pvNow = 203, pvRaf, timers = [], auto = false, actIdx = 0;
+  function pvTo(to) {
+    cancelAnimationFrame(pvRaf);
+    if (reduce) { pvNow = to; pv.textContent = to; return; }
+    const from = pvNow, t0 = performance.now();
+    const st = t => { const k = Math.min(1, (t - t0) / 800), e = 1 - Math.pow(1 - k, 3); pvNow = Math.round(from + (to - from) * e); pv.textContent = pvNow.toLocaleString('en-US'); if (k < 1) pvRaf = requestAnimationFrame(st); };
+    pvRaf = requestAnimationFrame(st);
+  }
+  function setWhy(h) { pw.innerHTML = h; pw.classList.remove('flash'); void pw.offsetWidth; pw.classList.add('flash'); }
+  function tapAt(el) {
+    const a = el.getBoundingClientRect(), b = scr.getBoundingClientRect();
+    tap.style.left = (a.left - b.left + a.width / 2) + 'px'; tap.style.top = (a.top - b.top + a.height / 2) + 'px';
+    tap.classList.remove('go'); void tap.offsetWidth; tap.classList.add('go');
+  }
+  function baseState() {
+    cancelAnimationFrame(pvRaf);
+    scr.classList.remove('up', 'closed'); toast.classList.remove('on');
+    $('r-t').classList.remove('off'); $('t-sw').classList.remove('off');
+    $('t-sub').textContent = 'Design contractor · 100 a time';
+    pk.textContent = 'Available to spend now'; pvNow = 203; pv.textContent = '203'; pw.innerHTML = BASE_WHY;
+  }
+  const SIGN = '<span class="go">Sign in UTXO Global</span>';
+  const ACTS = {
+    pause: {target: () => $('t-sw'),
+      sheet: '<i class="gr"></i><h4>Pause Tomás?</h4><p>He can\'t send any payment until you resume him. Maya isn\'t affected.</p>' + SIGN,
+      done: () => { $('r-t').classList.add('off'); $('t-sw').classList.add('off'); $('t-sub').textContent = 'Paused · can\'t send payments'; pvTo(145); setWhy('Only Maya can spend now. <b>Her own limit</b> is holding the rest.'); },
+      toast: 'Tomás paused · confirmed on CKB'},
+    dep: {target: () => $('b-dep'),
+      sheet: '<i class="gr"></i><h4>Add money</h4><p class="amt num">200 <small>CKB</small></p><p>From your UTXO Global wallet. Spenders still share the same 203 CKB.</p>' + SIGN,
+      done: () => { setWhy('Balance is <b>803 CKB</b>. Deposits don\'t reset the shared limit.'); },
+      toast: '200 CKB added · confirmed on CKB'},
+    close: {target: () => $('b-close'),
+      sheet: '<i class="gr"></i><h4>Close this Pocket?</h4><div class="row"><span>Balance back to you</span><b>603 CKB</b></div><div class="row"><span>Setup deposit released</span><b>466 CKB</b></div><div class="row lk"><span>Stays locked by the contract</span><b>134 CKB</b></div><span class="go red">Sign in UTXO Global</span>',
+      done: () => { scr.classList.add('closed'); pk.textContent = 'Pocket closed'; pvTo(0); setWhy('<b>1,069 CKB</b> returned to your wallet. No one can spend from it now.'); },
+      toast: 'Pocket closed · confirmed on CKB'}
+  };
+  const NAMES = ['pause', 'dep', 'close'], CYCLE = 6200;
+  function play(i) {
+    timers.forEach(clearTimeout); timers = [];
+    actIdx = i; const a = ACTS[NAMES[i]];
+    actBtns.forEach((b, j) => { b.classList.remove('on'); b.setAttribute('aria-pressed', j === i); });
+    void actBtns[i].offsetWidth; actBtns[i].classList.add('on');
+    baseState();
+    const at = (ms, f) => timers.push(setTimeout(f, reduce ? 0 : ms));
+    at(500, () => tapAt(a.target()));
+    at(850, () => { sheet.innerHTML = a.sheet; scr.classList.add('up'); });
+    at(2300, () => tapAt(sheet.querySelector('.go')));
+    at(2700, () => { scr.classList.remove('up'); a.done(); });
+    at(3050, () => { toast.lastChild.textContent = a.toast; toast.classList.add('on'); });
+    at(5300, () => toast.classList.remove('on'));
+    if (auto && !reduce) at(CYCLE, () => play((i + 1) % NAMES.length));
+  }
+  pw.innerHTML = BASE_WHY;
+  actBtns.forEach((b, i) => b.addEventListener('click', () => play(i)));
+  if (!reduce) {
+    new IntersectionObserver(([e]) => {
+      auto = e.isIntersecting;
+      if (auto) play(actIdx); else { timers.forEach(clearTimeout); timers = []; }
+    }, {threshold: .45}).observe($('device'));
+  }
+
+  // Simulator: the payment drawn on a 0-400 CKB scale of 10 CKB cells
+  const P = {a: {name: 'Maya', payee: 'Hosting provider', cap: 150, limit: 400, used: 180}, b: {name: 'Tomás', payee: 'Design contractor', cap: 100, limit: 300, used: 81}};
+  const SHARED = 600, BAL = 666, SCALE = 400;
+  const bars = $('bars'); bars.innerHTML = '<i></i>'.repeat(40);
+  const B = [...bars.children];
+  let who = 'a';
+  function sim() {
+    const p = P[who], v = +$('amt').value;
+    const g = [
+      {k: 'Per-payment cap', short: 'Cap', lim: p.cap, why: 'per-payment cap'},
+      {k: p.name + "'s limit left", short: 'Own limit', lim: p.limit - p.used, why: 'personal limit'},
+      {k: 'Shared limit left', short: 'Shared', lim: SHARED - P.a.used - P.b.used, why: 'shared limit'},
+      {k: 'Spendable balance', short: 'Balance', lim: BAL, why: 'spendable balance'}
+    ];
+    const fail = g.find(x => v > x.lim);
+    const ok = fail ? fail.lim : v;
+    $('out').textContent = v;
+    $('payee').textContent = p.payee;
+    $('amt').style.setProperty('--p', ((v - 61) / (400 - 61) * 100) + '%');
+    $('ruler').classList.toggle('t', who === 'b');
+    const filled = Math.ceil(v / 10), good = Math.floor(ok / 10);
+    B.forEach((b, j) => { const f = j < filled; b.classList.toggle('f', f && j < good); b.classList.toggle('x', f && j >= good); });
+    const onScale = g.filter(x => x.lim <= SCALE).sort((a, b) => a.lim - b.lim);
+    $('marks').innerHTML = onScale.map((x, i) => `<div class="mk ${v > x.lim ? 'no' : ''} ${x.lim / SCALE > .7 ? 'r' : ''}" style="left:${x.lim / SCALE * 100}%;--y:${i % 2 ? 22 : 0}px"><span>${x.short} <b>${x.lim}</b></span></div>`).join('');
+    $('checks').innerHTML = g.map(x => `<li class="${v > x.lim ? 'no' : ''}"><span>${x.k}</span><b class="num">${x.lim} CKB</b></li>`).join('');
+    const vd = $('verdict');
+    vd.className = 'verdict' + (fail ? ' no' : '');
+    vd.textContent = fail ? `Refused. ${v} CKB is over ${p.name}'s ${fail.why}. Nothing leaves the Pocket.` : `Accepted. ${p.payee} receives ${v} CKB.`;
+    $('w-a').setAttribute('aria-pressed', who === 'a'); $('w-b').setAttribute('aria-pressed', who === 'b');
+  }
+  $('amt').addEventListener('input', sim);
+  $('w-a').addEventListener('click', () => { who = 'a'; sim(); });
+  $('w-b').addEventListener('click', () => { who = 'b'; sim(); });
+  sim();
+
+  // Ledger: nine public Pudge transactions (examples/local-chain/WO18_PUBLIC_CLOSEOUT_20261115.md)
+  const TX = [
+    ['Pocket created', 'Setup deposit locked; 122 CKB shared limit set', '600', '', 23051011, '0xc034f9650ddbbd1c3a9d747ad1bff116c7c9e4dc3e8f4ac4f3d99dc2db175877'],
+    ['Funded', 'Owner moved money in', '+256', 'in', 23060630, '0xeef1c6a86bc3edce6275bd623a026df959bf7c6ca75d0e9ef8affeae50440859'],
+    ['First spender paid', 'To their approved payee', '−61', '', 23060828, '0x46305893ff76c8be4d9e5bcf904b562c6eec9ef3fab86b5b004961fe019a0ed7'],
+    ['Second spender paid', 'Shared limit now fully used', '−61', '', 23061566, '0x8bc138af8008ba65418630d411dbb25a5d2025c76f10e1b976b57dbee5b35b2b'],
+    ['First spender paused', 'Owner switched off their spending', '—', '', 23063275, '0x632f62c0f1a94b93b6d851b4cb09147c78af91e034f1297eba61bbe03e92a47d'],
+    ['Second spender paused', 'No one can spend now', '—', '', 23066503, '0x033812e977e0807e6ada287f8ccc163dc1e3c8b425824915d01d83cae3031f61'],
+    ['Pocket closed', 'Balance back to the owner; 466 CKB of the setup deposit released', '−134', '', 23066600, '0x4dda72cc93e399dca7d037f5ce9cfd7ccad1b6742bc525a1ec0dccffb7da8ac2'],
+    ['Late deposit', 'Someone paid the closed Pocket', '+73', 'in', 23067233, '0xb9a99e7fe56e23acda89ec2424c7c35777461c318e91b45512d4febc3eb1c155'],
+    ['Late deposit recovered', 'Owner swept it back to their wallet', '−73', '', 23067325, '0x34775985bfe6e3805ed9c16530f62b50d2caec94a5ab047bba6f86c67af3fc56']
+  ];
+  const short = h => h.slice(0, 8) + '…' + h.slice(-6);
+  $('led').insertAdjacentHTML('beforeend', TX.map(([t, d, a, k, b, h], i) => `<div class="tx rv"><span class="i">${String(i + 1).padStart(2, '0')}</span><h3>${t}</h3><p>${d}</p><span class="a ${k}">${a}</span><span class="b">${b.toLocaleString('en-US')}</span><a href="https://testnet.explorer.nervos.org/transaction/${h}" aria-label="${t}: view transaction on the CKB explorer">${short(h)} ↗</a></div>`).join(''));
+  document.querySelectorAll('#led .rv').forEach(el => reveal.observe(el));
+}
+</script>
+</body>
+</html>
