@@ -55,7 +55,10 @@ test('a saved funding intent cannot sign or broadcast a reserved deployment outp
   Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: (_, action) => action() } });
   try {
     const { validateBeforeSigning, submitBrowserPayment } = await vite.ssrLoadModule('/src/browserPudge.ts');
-    const tx = Transaction.from({ inputs: [{ previousOutput: deployment.deployed.Q, since: 0 }] });
+    const retired = JSON.parse(await readFile(new URL('../../evidence/wo15/retired-code-cells.json', import.meta.url)));
+    for (const previousOutput of [deployment.deployed.Q, ...retired.cells]) {
+    journal.length = 0;
+    const tx = Transaction.from({ inputs: [{ previousOutput, since: 0 }] });
     const prepared = { id, publicKey, genesis: deployment.genesis, fee: '500000', transaction: tx.toHex() };
     journal.push({ operation: 'deposit', state: 'prepared', payment: { id, publicKey }, prepared, hash: tx.hash() });
     await assert.rejects(validateBeforeSigning('fixture', prepared), /reserved deployment dependency/);
@@ -64,6 +67,7 @@ test('a saved funding intent cannot sign or broadcast a reserved deployment outp
     await assert.rejects(submitBrowserPayment('fixture', id, tx.toHex(), {
       hash: tx.hash(), publicKey, verifySigner: async () => publicKey,
     }), /reserved deployment dependency/);
+    }
   } finally {
     globalThis.localStorage = previousStorage;
     if (previousLocks) Object.defineProperty(navigator, 'locks', previousLocks);

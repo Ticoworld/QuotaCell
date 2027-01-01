@@ -7,8 +7,10 @@ export const Q_HASH='0xd03e5921d5499f74ee734d48e51915a0b996840de1bcfc6a6703007ad
 export const K_DEP={outPoint:{txHash:'0xf8de3bb47d055cdf460d93a2a6e1b05f7432f9777c8c474abf4eec1d4aee5d37',index:0},depType:'depGroup'};
 const CKB=100000000n;
 const published=JSON.parse(await readFile(new URL('../../evidence/wo15/pudge-deployment.json',import.meta.url)));
+const retired=JSON.parse(await readFile(new URL('../../evidence/wo15/retired-code-cells.json',import.meta.url)));
+const reservedOutPoints=[...published.allDeps.map(({outPoint})=>outPoint),...retired.cells];
 export function isReservedDeploymentInput(point){
- return published.allDeps.some(({outPoint})=>outPoint.txHash.toLowerCase()===point.tx_hash.toLowerCase()&&BigInt(outPoint.index)===BigInt(point.index));
+ return reservedOutPoints.some(outPoint=>outPoint.txHash.toLowerCase()===point.tx_hash.toLowerCase()&&BigInt(outPoint.index)===BigInt(point.index));
 }
 export function deploymentCustody(value, owner){
  if(!value)return owner;

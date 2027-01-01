@@ -3,6 +3,7 @@ import { loadPocketHistory } from './pocketHistory';
 import * as c from '@ckb-ccc/core';
 import { JsonRpcTransformers as rpcFormat } from '@ckb-ccc/core/advanced';
 import deployment from '../../evidence/wo15/pudge-deployment.json';
+import retired from '../../evidence/wo15/retired-code-cells.json';
 import { buildOwnerTransaction, ownerLockFor, type OwnerOperation, type Terms } from './pocketOwner';
 import { buildPayment } from './pocketPayment';
 import { discoverPublicPocket, discoverPublicPockets, httpRpc, publicDiscoveryNetwork } from './publicDiscovery';
@@ -19,7 +20,7 @@ const signerGenesisHash = '0x8f8c79eb6671709633fe6a46de93c0fedc9c1b8a6527a18d398
 const key = (pocket: string) => 'quotacell.browser.v1:' + deployment.genesis + ':' + pocket;
 const hex = (value: bigint | number) => '0x' + value.toString(16);
 type Point = { tx_hash: string; index: string };
-const reservedDependency = (point: Point) => deployment.allDeps.some(({ outPoint }) =>
+const reservedDependency = (point: Point) => [...deployment.allDeps.map(({ outPoint }) => outPoint), ...retired.cells].some(outPoint =>
   outPoint.txHash.toLowerCase() === point.tx_hash.toLowerCase() && BigInt(outPoint.index) === BigInt(point.index));
 type Payment = { id: string; publicKey: string; role: 'alice' | 'ben'; amount: string; recipient: string };
 export const creationScope = 'creation';

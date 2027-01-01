@@ -18,8 +18,14 @@ const dedicated=buildAcceptanceTransaction({operation:'deployment',publicKey,cel
 assert(dedicated.tx.outputs[0].lock.eq(custody));
 assert(dedicated.tx.outputs[1].lock.eq(lock));
 assert.throws(()=>buildAcceptanceTransaction({operation:'deployment',publicKey,cells:[cell(24000n*100000000n)],feeRate:rate,code,custodyLock:lock}),/must differ/);
-const reserved={tx_hash:'0xd6654da12e92d44a37b9c48a7b27db325fa3e68cc50f3e17ce74a791523c00d0',index:'0x0'};
+// Both the current and every earlier code cell must stay off limits, even if an index lists one as plain money.
+const published=JSON.parse(await fs.readFile(new URL('../../evidence/wo15/pudge-deployment.json',import.meta.url)));
+const codeCells=[published.deployed.Q,{txHash:'0xd6654da12e92d44a37b9c48a7b27db325fa3e68cc50f3e17ce74a791523c00d0',index:0}];
+assert.notEqual(codeCells[0].txHash,codeCells[1].txHash);
+for(const {txHash,index} of codeCells){
+const reserved={tx_hash:txHash,index:'0x'+index.toString(16)};
 assert.throws(()=>buildAcceptanceTransaction({operation:'deployment',publicKey,cells:[{...cell(24000n*100000000n),outPoint:reserved}],feeRate:rate,code,custodyLock:custody}),/23,722/);
+}
 assert.equal(deployment.tx.outputs.length,2);assert.equal(deployment.tx.outputs[0].capacity,23661n*100000000n);assert.equal(c.hashCkb(c.bytesFrom(deployment.tx.outputsData[0])),Q_HASH);assert(deployment.tx.outputs[0].lock.eq(lock));assert(deployment.tx.outputs[1].lock.eq(lock));assert.equal(deployment.input-deployment.change-deployment.codeCapacity,deployment.fee);assert.equal(deployment.fee,rate*26n);
 assert.throws(()=>buildAcceptanceTransaction({operation:'deployment',publicKey,cells:[cell(23722n*100000000n)],feeRate:rate,code}),/23,722/);
 const wrong=Buffer.from(code);wrong[0]^=1;assert.throws(()=>buildAcceptanceTransaction({operation:'deployment',publicKey,cells:[cell(24000n*100000000n)],feeRate:rate,code:wrong}),/hash mismatch/);

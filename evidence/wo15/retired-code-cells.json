@@ -1,0 +1,9 @@
+{
+  "note": "Policy code cells from earlier Pudge deployments. Add the old outpoint here whenever pudge-deployment.json changes. Tools must never use any of these as a funding input.",
+  "cells": [
+    {
+      "txHash": "0xd6654da12e92d44a37b9c48a7b27db325fa3e68cc50f3e17ce74a791523c00d0",
+      "index": 0
+    }
+  ]
+}
