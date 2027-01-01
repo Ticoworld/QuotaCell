@@ -32,7 +32,14 @@ test('browser owner genesis reconstructs the confirmed QCN4 shape', async () => 
       const options = { operation, publicKey: record.signing.publicKey, policy, owner, funds, deps: deps(existing), fee: BigInt(existing.feeShannon), mask: 1 };
       const built = buildOwnerTransaction(options);
       assert.equal(built.transaction.hash(), existing.txHash, operation);
-      if (operation === 'close') assert.equal(built.release, 46_600_000_000n);
+      if (operation === 'close') {
+        assert.equal(built.release, 46_600_000_000n);
+        const empty = buildOwnerTransaction({ ...options, funds: [] });
+        assert.deepEqual([empty.transaction.inputs.length, empty.transaction.outputs.length, empty.amount, empty.release], [2, 2, 0n, 46_600_000_000n]);
+        assert.equal(empty.transaction.outputs[0].capacity, 13_400_000_000n);
+        assert.equal(empty.transaction.outputs[1].capacity, BigInt(owner.cell.output.capacity) + empty.release - options.fee);
+      }
+      if (operation === 'sweep') assert.throws(() => buildOwnerTransaction({ ...options, funds: [] }), /No eligible protected funds/);
       assert.throws(() => buildOwnerTransaction({ ...options, publicKey: terms.delegates[0].publicKey }), /Owner input/);
       if (funds.length) assert.throws(() => buildOwnerTransaction({ ...options, funds: [...funds, funds[0]] }), /Duplicate inputs/);
     }

@@ -141,12 +141,15 @@ export function buildOwnerTransaction(options: {
         data[0] = c.hexFrom(state);
       } else {
         const funds = options.funds || [];
-        check(funds.length > 0 && funds.length <= 64 && funds.every(cell => ordinary(cell, fundLock)), 'No eligible protected funds or too many inputs');
+        // A close also returns the policy's spare capacity, so it is valid with no funds left.
+        check((operation === 'close' || funds.length > 0) && funds.length <= 64 && funds.every(cell => ordinary(cell, fundLock)), 'No eligible protected funds or too many inputs');
         check(operation === 'close' ? active : closed, 'Pocket state changed');
         inputs.push(...funds);
         amount = funds.reduce((sum, input) => sum + outputOf(input).capacity, 0n);
-        outputs.push({ capacity: amount, lock });
-        data.push('0x');
+        if (funds.length) {
+          outputs.push({ capacity: amount, lock });
+          data.push('0x');
+        }
         action = operation === 'close' ? '0x5143413104ff0000' : '0x5143413105ff0000';
         if (operation === 'close') {
           release = policyOutput.capacity - terminalCapacity;
