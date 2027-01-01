@@ -1,0 +1,580 @@
+{
+  "ckb_version": "ckb 0.210.0 (2592ddf 2026-09-17)",
+  "environment": "isolated ckb_dev",
+  "transactions": {
+    "deploy": {
+      "hash": "0x692a803552e7ae0d1c32e5487f69831f3ebf41cd61c3116691c2c40872fdf365",
+      "block_height": 4,
+      "block_hash": "0xc25340415260e9e328bd4ca7e37e99a56136f42a8fddb77537f2c43cdeab3629",
+      "inputs": [
+        {
+          "index": "0x6",
+          "tx_hash": "0x884b277b9cf5b8afe6082adaea43e2143d8208d12d24986e3c23f7554ffb8b3c"
+        }
+      ],
+      "output_capacities_shannons": [
+        127700000000,
+        2742100000000,
+        2366100000000,
+        6764099800000
+      ],
+      "fee_shannons": 200000
+    },
+    "prepare": {
+      "hash": "0xb7c0402b0185998d0dd5e99589aedc22998ebde81c2880a6307d0d72e6f40c5c",
+      "block_height": 8,
+      "block_hash": "0x8a6d85ed319e7ed016807438a14a7f0c92f48e864ee2e2b61e855ab91cc8854f",
+      "inputs": [
+        {
+          "index": "0x3",
+          "tx_hash": "0x692a803552e7ae0d1c32e5487f69831f3ebf41cd61c3116691c2c40872fdf365"
+        }
+      ],
+      "output_capacities_shannons": [
+        20000000000,
+        2040000000000,
+        4704099600000
+      ],
+      "fee_shannons": 200000
+    },
+    "genesis": {
+      "hash": "0xe7f02292f2cc460eb6fb719642928477a2e8f6ced290e6bd636733209aeafe6e",
+      "block_height": 12,
+      "block_hash": "0x449b91e93944ce0a9c75d5d2d0c8d2f127e213d0a6cbeded4e619066fe04fd76",
+      "inputs": [
+        {
+          "index": "0x2",
+          "tx_hash": "0xb7c0402b0185998d0dd5e99589aedc22998ebde81c2880a6307d0d72e6f40c5c"
+        }
+      ],
+      "output_capacities_shannons": [
+        60000000000,
+        4644099400000
+      ],
+      "fee_shannons": 200000
+    },
+    "fund": {
+      "hash": "0x5a02a8440740a71e615f662b72392eda219f188f349eb93aa88871afe720ac54",
+      "block_height": 15,
+      "block_hash": "0x9397e3f0bfc6376462b5c02154f9390a5addd53ef69f2e8d451489e04c931fc5",
+      "inputs": [
+        {
+          "index": "0x1",
+          "tx_hash": "0xe7f02292f2cc460eb6fb719642928477a2e8f6ced290e6bd636733209aeafe6e"
+        }
+      ],
+      "output_capacities_shannons": [
+        2050000000000,
+        2594099200000
+      ],
+      "fee_shannons": 200000
+    },
+    "refill": {
+      "hash": "0x676e64aa692aefb542ada0adea149c07855296b9ded914bd8b39a9c2f77bca53",
+      "block_height": 22,
+      "block_hash": "0x4c4bdd7120bde6736abfbeeb72534a4c22d97868b6b4e2a573ecd9e41ddf830d",
+      "inputs": [
+        {
+          "index": "0x0",
+          "tx_hash": "0xe7f02292f2cc460eb6fb719642928477a2e8f6ced290e6bd636733209aeafe6e"
+        },
+        {
+          "index": "0x0",
+          "tx_hash": "0xb7c0402b0185998d0dd5e99589aedc22998ebde81c2880a6307d0d72e6f40c5c"
+        },
+        {
+          "index": "0x0",
+          "tx_hash": "0x5a02a8440740a71e615f662b72392eda219f188f349eb93aa88871afe720ac54"
+        }
+      ],
+      "output_capacities_shannons": [
+        60000000000,
+        1043800000000,
+        1006200000000,
+        19999800000
+      ],
+      "fee_shannons": 200000
+    },
+    "faucet_ops_split": {
+      "hash": "0x3dc49601cbff3279a05685159784531a431690b6f7763a84eb62815b390ab9a5",
+      "block_height": 30,
+      "block_hash": "0xc2b311c7ca5c37ede54edef09fa2676493c764ccb2af2cacf4d7d0a9791ed19f",
+      "inputs": [
+        {
+          "index": "0x2",
+          "tx_hash": "0x676e64aa692aefb542ada0adea149c07855296b9ded914bd8b39a9c2f77bca53"
+        }
+      ],
+      "output_capacities_shannons": [
+        500000000000,
+        500000000000,
+        6199997295
+      ],
+      "fee_shannons": 2705
+    },
+    "sender_split": {
+      "hash": "0xedccbc9343d03ff4d3661db01009142c697d833030a73c0cd3b6bd9d45aa0d2c",
+      "block_height": 37,
+      "block_hash": "0xf9f0083f23e89761aee0ca9c23fa798eaeff0e13766408f74ce0de16bb90679c",
+      "inputs": [
+        {
+          "index": "0x2",
+          "tx_hash": "0x3dc49601cbff3279a05685159784531a431690b6f7763a84eb62815b390ab9a5"
+        },
+        {
+          "index": "0x0",
+          "tx_hash": "0x3dc49601cbff3279a05685159784531a431690b6f7763a84eb62815b390ab9a5"
+        },
+        {
+          "index": "0x1",
+          "tx_hash": "0x3dc49601cbff3279a05685159784531a431690b6f7763a84eb62815b390ab9a5"
+        }
+      ],
+      "output_capacities_shannons": [
+        1000000000000,
+        6199995731
+      ],
+      "fee_shannons": 1564
+    },
+    "refill2": {
+      "hash": "0x58bd80109a010e65947fb0b0b58b57b165fa93f054146813592c9879e6aaeb8c",
+      "block_height": 44,
+      "block_hash": "0xceff0ab5c1f6840296fb001f7d75844ae5f4bb848802cd850516e0e8b783a3f0",
+      "inputs": [
+        {
+          "index": "0x0",
+          "tx_hash": "0x676e64aa692aefb542ada0adea149c07855296b9ded914bd8b39a9c2f77bca53"
+        },
+        {
+          "index": "0x3",
+          "tx_hash": "0x676e64aa692aefb542ada0adea149c07855296b9ded914bd8b39a9c2f77bca53"
+        },
+        {
+          "index": "0x1",
+          "tx_hash": "0x676e64aa692aefb542ada0adea149c07855296b9ded914bd8b39a9c2f77bca53"
+        }
+      ],
+      "output_capacities_shannons": [
+        60000000000,
+        37600000000,
+        1006200000000,
+        19999600000
+      ],
+      "fee_shannons": 200000
+    },
+    "sender_refill2": {
+      "hash": "0x6d68cf812d06561b53d37e9a7f22f725ec535d45dd686f76738631bdc8d3576b",
+      "block_height": 52,
+      "block_hash": "0x8b2c60983909f9df521c768987dbc6a9b364c019c2829bb2e5bd1eb5103cf790",
+      "inputs": [
+        {
+          "index": "0x1",
+          "tx_hash": "0xedccbc9343d03ff4d3661db01009142c697d833030a73c0cd3b6bd9d45aa0d2c"
+        },
+        {
+          "index": "0x2",
+          "tx_hash": "0x58bd80109a010e65947fb0b0b58b57b165fa93f054146813592c9879e6aaeb8c"
+        }
+      ],
+      "output_capacities_shannons": [
+        1000000000000,
+        12399994219
+      ],
+      "fee_shannons": 1512
+    },
+    "faucet_ops_baseline": {
+      "hash": "0x65b7cc752cef22e8627f459250f239f7ce62cf27bb549bc69097c10db350fd58",
+      "block_height": 59,
+      "block_hash": "0x336ced8b6e0a8e6bc50d52c6acd52c49d296fb3f7cedfe262e996f1db7fd36fa",
+      "inputs": [
+        {
+          "index": "0x1",
+          "tx_hash": "0xb7c0402b0185998d0dd5e99589aedc22998ebde81c2880a6307d0d72e6f40c5c"
+        }
+      ],
+      "output_capacities_shannons": [
+        1006200000000,
+        1006200000000,
+        27599997295
+      ],
+      "fee_shannons": 2705
+    },
+    "revoke": {
+      "hash": "0x064b91ded154526216a83600210895fac095d2458165fed88106ea8020c7f6f5",
+      "block_height": 67,
+      "block_hash": "0x72f9097c319c1780169bbe3bf507928f3326cb504fd898141fd8c54d71ec179d",
+      "inputs": [
+        {
+          "index": "0x0",
+          "tx_hash": "0x58bd80109a010e65947fb0b0b58b57b165fa93f054146813592c9879e6aaeb8c"
+        },
+        {
+          "index": "0x1",
+          "tx_hash": "0x5a02a8440740a71e615f662b72392eda219f188f349eb93aa88871afe720ac54"
+        }
+      ],
+      "output_capacities_shannons": [
+        60000000000,
+        2594099000000
+      ],
+      "fee_shannons": 200000
+    },
+    "close": {
+      "hash": "0xf9bb100a4816331adfa1cccbf7bf5e75855d5c34937b281ab3ad239523907787",
+      "block_height": 71,
+      "block_hash": "0x24ded911a54edffba46d59d146b44961c3afc78b54baa94ef22038167652eab4",
+      "inputs": [
+        {
+          "index": "0x0",
+          "tx_hash": "0x064b91ded154526216a83600210895fac095d2458165fed88106ea8020c7f6f5"
+        },
+        {
+          "index": "0x1",
+          "tx_hash": "0x064b91ded154526216a83600210895fac095d2458165fed88106ea8020c7f6f5"
+        },
+        {
+          "index": "0x1",
+          "tx_hash": "0x58bd80109a010e65947fb0b0b58b57b165fa93f054146813592c9879e6aaeb8c"
+        }
+      ],
+      "output_capacities_shannons": [
+        13400000000,
+        37600000000,
+        2640698800000
+      ],
+      "fee_shannons": 200000
+    }
+  },
+  "inventory": {
+    "before": {
+      "indexer_tip_block": 19,
+      "min_confirmations": 4,
+      "available_cells": [],
+      "unconfirmed_cells": 0,
+      "queued_claims": 1,
+      "max_fundable_queued_claims": 0,
+      "in_flight_batches": []
+    },
+    "refill_depth_0": {
+      "indexer_tip_block": 22,
+      "min_confirmations": 4,
+      "available_cells": [],
+      "unconfirmed_cells": 1,
+      "queued_claims": 1,
+      "max_fundable_queued_claims": 0,
+      "in_flight_batches": []
+    },
+    "refill_depth_3": {
+      "indexer_tip_block": 25,
+      "min_confirmations": 4,
+      "available_cells": [],
+      "unconfirmed_cells": 1,
+      "queued_claims": 1,
+      "max_fundable_queued_claims": 0,
+      "in_flight_batches": []
+    },
+    "refill_depth_4": {
+      "indexer_tip_block": 26,
+      "min_confirmations": 4,
+      "available_cells": [
+        {
+          "capacity_ckb": "10062.00000000",
+          "capacity_shannons": 1006200000000,
+          "outpoint": "0x676e64aa692aefb542ada0adea149c07855296b9ded914bd8b39a9c2f77bca53:2",
+          "token_base": null,
+          "token_cwbtc": null
+        }
+      ],
+      "unconfirmed_cells": 0,
+      "queued_claims": 1,
+      "max_fundable_queued_claims": 1,
+      "in_flight_batches": []
+    },
+    "split_depth_0": {
+      "indexer_tip_block": 30,
+      "min_confirmations": 4,
+      "available_cells": [],
+      "unconfirmed_cells": 3,
+      "queued_claims": 1,
+      "max_fundable_queued_claims": 0,
+      "in_flight_batches": []
+    },
+    "split_depth_4": {
+      "indexer_tip_block": 34,
+      "min_confirmations": 4,
+      "available_cells": [
+        {
+          "capacity_ckb": "5000.00000000",
+          "capacity_shannons": 500000000000,
+          "outpoint": "0x3dc49601cbff3279a05685159784531a431690b6f7763a84eb62815b390ab9a5:0",
+          "token_base": null,
+          "token_cwbtc": null
+        },
+        {
+          "capacity_ckb": "5000.00000000",
+          "capacity_shannons": 500000000000,
+          "outpoint": "0x3dc49601cbff3279a05685159784531a431690b6f7763a84eb62815b390ab9a5:1",
+          "token_base": null,
+          "token_cwbtc": null
+        },
+        {
+          "capacity_ckb": "61.99997295",
+          "capacity_shannons": 6199997295,
+          "outpoint": "0x3dc49601cbff3279a05685159784531a431690b6f7763a84eb62815b390ab9a5:2",
+          "token_base": null,
+          "token_cwbtc": null
+        }
+      ],
+      "unconfirmed_cells": 0,
+      "queued_claims": 1,
+      "max_fundable_queued_claims": 1,
+      "in_flight_batches": []
+    },
+    "sender_split_broadcast": {
+      "indexer_tip_block": 34,
+      "min_confirmations": 4,
+      "available_cells": [],
+      "unconfirmed_cells": 0,
+      "queued_claims": 0,
+      "max_fundable_queued_claims": 0,
+      "in_flight_batches": [
+        {
+          "batch_id": 1,
+          "claim_count": 1,
+          "db_status": "broadcast",
+          "node_status": "accepted",
+          "occupied_inputs": [
+            {
+              "capacity_ckb": "5000.00000000",
+              "capacity_shannons": 500000000000,
+              "outpoint": "0x3dc49601cbff3279a05685159784531a431690b6f7763a84eb62815b390ab9a5:0",
+              "token_base": null,
+              "token_cwbtc": null
+            },
+            {
+              "capacity_ckb": "5000.00000000",
+              "capacity_shannons": 500000000000,
+              "outpoint": "0x3dc49601cbff3279a05685159784531a431690b6f7763a84eb62815b390ab9a5:1",
+              "token_base": null,
+              "token_cwbtc": null
+            },
+            {
+              "capacity_ckb": "61.99997295",
+              "capacity_shannons": 6199997295,
+              "outpoint": "0x3dc49601cbff3279a05685159784531a431690b6f7763a84eb62815b390ab9a5:2",
+              "token_base": null,
+              "token_cwbtc": null
+            }
+          ],
+          "tx_hash": "0xedccbc9343d03ff4d3661db01009142c697d833030a73c0cd3b6bd9d45aa0d2c"
+        }
+      ]
+    },
+    "sender_split_confirmed": {
+      "indexer_tip_block": 41,
+      "min_confirmations": 4,
+      "available_cells": [
+        {
+          "capacity_ckb": "61.99995731",
+          "capacity_shannons": 6199995731,
+          "outpoint": "0xedccbc9343d03ff4d3661db01009142c697d833030a73c0cd3b6bd9d45aa0d2c:1",
+          "token_base": null,
+          "token_cwbtc": null
+        }
+      ],
+      "unconfirmed_cells": 0,
+      "queued_claims": 0,
+      "max_fundable_queued_claims": 0,
+      "in_flight_batches": []
+    },
+    "refill2_depth_0": {
+      "indexer_tip_block": 44,
+      "min_confirmations": 4,
+      "available_cells": [
+        {
+          "capacity_ckb": "61.99995731",
+          "capacity_shannons": 6199995731,
+          "outpoint": "0xedccbc9343d03ff4d3661db01009142c697d833030a73c0cd3b6bd9d45aa0d2c:1",
+          "token_base": null,
+          "token_cwbtc": null
+        }
+      ],
+      "unconfirmed_cells": 1,
+      "queued_claims": 1,
+      "max_fundable_queued_claims": 0,
+      "in_flight_batches": []
+    },
+    "sender_refill2_broadcast": {
+      "indexer_tip_block": 48,
+      "min_confirmations": 4,
+      "available_cells": [],
+      "unconfirmed_cells": 0,
+      "queued_claims": 0,
+      "max_fundable_queued_claims": 0,
+      "in_flight_batches": [
+        {
+          "batch_id": 2,
+          "claim_count": 1,
+          "db_status": "broadcast",
+          "node_status": "accepted",
+          "occupied_inputs": [
+            {
+              "capacity_ckb": "10062.00000000",
+              "capacity_shannons": 1006200000000,
+              "outpoint": "0x58bd80109a010e65947fb0b0b58b57b165fa93f054146813592c9879e6aaeb8c:2",
+              "token_base": null,
+              "token_cwbtc": null
+            },
+            {
+              "capacity_ckb": "61.99995731",
+              "capacity_shannons": 6199995731,
+              "outpoint": "0xedccbc9343d03ff4d3661db01009142c697d833030a73c0cd3b6bd9d45aa0d2c:1",
+              "token_base": null,
+              "token_cwbtc": null
+            }
+          ],
+          "tx_hash": "0x6d68cf812d06561b53d37e9a7f22f725ec535d45dd686f76738631bdc8d3576b"
+        }
+      ]
+    },
+    "sender_refill2_confirmed": {
+      "indexer_tip_block": 56,
+      "min_confirmations": 4,
+      "available_cells": [
+        {
+          "capacity_ckb": "123.99994219",
+          "capacity_shannons": 12399994219,
+          "outpoint": "0x6d68cf812d06561b53d37e9a7f22f725ec535d45dd686f76738631bdc8d3576b:1",
+          "token_base": null,
+          "token_cwbtc": null
+        }
+      ],
+      "unconfirmed_cells": 0,
+      "queued_claims": 0,
+      "max_fundable_queued_claims": 0,
+      "in_flight_batches": []
+    },
+    "baseline_depth_4": {
+      "indexer_tip_block": 63,
+      "min_confirmations": 4,
+      "available_cells": [
+        {
+          "capacity_ckb": "10062.00000000",
+          "capacity_shannons": 1006200000000,
+          "outpoint": "0x65b7cc752cef22e8627f459250f239f7ce62cf27bb549bc69097c10db350fd58:0",
+          "token_base": null,
+          "token_cwbtc": null
+        },
+        {
+          "capacity_ckb": "10062.00000000",
+          "capacity_shannons": 1006200000000,
+          "outpoint": "0x65b7cc752cef22e8627f459250f239f7ce62cf27bb549bc69097c10db350fd58:1",
+          "token_base": null,
+          "token_cwbtc": null
+        }
+      ],
+      "unconfirmed_cells": 0,
+      "queued_claims": 0,
+      "max_fundable_queued_claims": 0,
+      "in_flight_batches": []
+    }
+  },
+  "genesis": "0x39fc09b81598f4c4be0576a675e81a05585c6d0ebc3eff438f5c4d9e4673a823",
+  "negative_cases": [
+    {
+      "chain": "ckb_dev",
+      "genesis": "0x39fc09b81598f4c4be0576a675e81a05585c6d0ebc3eff438f5c4d9e4673a823",
+      "label": "over-limit",
+      "method": "send_transaction",
+      "hash": "0xb5cc5360553b6db7569ffac20c5f76f42a444f96e0cef91bf1b34943b5b48363",
+      "rejection": {
+        "code": -302,
+        "message": "TransactionFailedToVerify: Verification failed Script(TransactionScriptError { source: Inputs[0].Type, cause: ValidationFailure: see error code 18 on page https://nervosnetwork.github.io/ckb-script-error-codes/by-data-hash/d03e5921d5499f74ee734d48e51915a0b996840de1bcfc6a6703007ad810714e.html#18 })",
+        "data": "Verification(Error { kind: Script, inner: TransactionScriptError { source: Inputs[0].Type, cause: ValidationFailure: see error code 18 on page https://nervosnetwork.github.io/ckb-script-error-codes/by-data-hash/d03e5921d5499f74ee734d48e51915a0b996840de1bcfc6a6703007ad810714e.html#18 } })"
+      }
+    },
+    {
+      "chain": "ckb_dev",
+      "genesis": "0x39fc09b81598f4c4be0576a675e81a05585c6d0ebc3eff438f5c4d9e4673a823",
+      "label": "recipient",
+      "method": "send_transaction",
+      "hash": "0xb554968e6bf08ad9350b53429b6a3eb3e58411aab7a35c0776888e5e5d7753a2",
+      "rejection": {
+        "code": -302,
+        "message": "TransactionFailedToVerify: Verification failed Script(TransactionScriptError { source: Inputs[0].Type, cause: ValidationFailure: see error code 28 on page https://nervosnetwork.github.io/ckb-script-error-codes/by-data-hash/d03e5921d5499f74ee734d48e51915a0b996840de1bcfc6a6703007ad810714e.html#28 })",
+        "data": "Verification(Error { kind: Script, inner: TransactionScriptError { source: Inputs[0].Type, cause: ValidationFailure: see error code 28 on page https://nervosnetwork.github.io/ckb-script-error-codes/by-data-hash/d03e5921d5499f74ee734d48e51915a0b996840de1bcfc6a6703007ad810714e.html#28 } })"
+      }
+    }
+  ],
+  "claim": {
+    "deduped": false,
+    "id": 1,
+    "status": "queued"
+  },
+  "quota_recovery": {
+    "dropped_submission_response": "0x676e64aa692aefb542ada0adea149c07855296b9ded914bd8b39a9c2f77bca53",
+    "same_hash_committed": true,
+    "resubmissions": 0
+  },
+  "resumed_existing_chain": true,
+  "previous_intake": "Saved intake was mock-mode; the queued request was replayed into a fresh real-mode SQLite database.",
+  "cells_at_depth_0": "钱包: ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqtk7lxvv0fcphvvra5799dpxp84s6c936g86swkd (ckb)\nindexer tip: 22, min_confirmations: 4\n排除在途占用: 0 个 outpoint（来自 <isolated-run>/intake-real.sqlite）\n  676e64aa692aefb542ada0adea149c07855296b9ded914bd8b39a9c2f77bca53:2 cap=10062.00000000 CKB token=- conf=0 kind=plain verified=ok spendable=false\n可花合计: 0.00000000 CKB\n",
+  "cells_at_depth_4": "钱包: ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqtk7lxvv0fcphvvra5799dpxp84s6c936g86swkd (ckb)\nindexer tip: 26, min_confirmations: 4\n排除在途占用: 0 个 outpoint（来自 <isolated-run>/intake-real.sqlite）\n  676e64aa692aefb542ada0adea149c07855296b9ded914bd8b39a9c2f77bca53:2 cap=10062.00000000 CKB token=- conf=4 kind=plain verified=ok spendable=true\n可花合计: 10062.00000000 CKB\n",
+  "split_dry_run": "  来源钱包（签名钱包）: ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqtk7lxvv0fcphvvra5799dpxp84s6c936g86swkd\n== split 计划 ==\n  输入  676e64aa692aefb542ada0adea149c07855296b9ded914bd8b39a9c2f77bca53:2 cap=10062.00000000 CKB token=None\n  输出1 cap=5000.00000000 CKB token=None（普通 CKB） -> self（出资钱包找零）\n  输出2 cap=5000.00000000 CKB token=None（普通 CKB） -> self（出资钱包找零）\n  输出3 cap=61.99997295 CKB token=None（普通 CKB） -> self（出资钱包找零）\n  预计手续费: 2705 shannons (0.00002705 CKB)\n  tx_hash: 0x3dc49601cbff3279a05685159784531a431690b6f7763a84eb62815b390ab9a5\ndry-run：未保存证据、未广播。确认无误后加 --send 执行。\n",
+  "split_status": "refill-split: Committed (tx 0x3dc49601cbff3279a05685159784531a431690b6f7763a84eb62815b390ab9a5)\n",
+  "sender_reconciliation": {
+    "sender_split": {
+      "claim": {
+        "address": "ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqt49qjjuqmy4px6pwp09nm8nt0mva4peas8ca8xg",
+        "amount": 10000,
+        "amount_base": 10000,
+        "asset": "ckb",
+        "batch_id": 1,
+        "batch_status": "confirmed",
+        "created_at": 1798807428,
+        "id": 1,
+        "rejection_reason": null,
+        "request_id": "qcn4-intake-local-01",
+        "status": "confirmed",
+        "tx_hash": "0xedccbc9343d03ff4d3661db01009142c697d833030a73c0cd3b6bd9d45aa0d2c"
+      },
+      "inputs": [
+        "3dc49601cbff3279a05685159784531a431690b6f7763a84eb62815b390ab9a5:0",
+        "3dc49601cbff3279a05685159784531a431690b6f7763a84eb62815b390ab9a5:1",
+        "3dc49601cbff3279a05685159784531a431690b6f7763a84eb62815b390ab9a5:2"
+      ],
+      "broadcast_count": 1,
+      "restart_while_broadcast": true,
+      "change_returned_to_hot_wallet": true
+    },
+    "sender_refill2": {
+      "claim": {
+        "address": "ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqvhzdm9qyd670y2mcjzr8kdr8n0c5368mqm93l0g",
+        "amount": 10000,
+        "amount_base": 10000,
+        "asset": "ckb",
+        "batch_id": 2,
+        "batch_status": "confirmed",
+        "created_at": 1798807444,
+        "id": 2,
+        "rejection_reason": null,
+        "request_id": "qcn4-intake-local-02",
+        "status": "confirmed",
+        "tx_hash": "0x6d68cf812d06561b53d37e9a7f22f725ec535d45dd686f76738631bdc8d3576b"
+      },
+      "inputs": [
+        "58bd80109a010e65947fb0b0b58b57b165fa93f054146813592c9879e6aaeb8c:2",
+        "edccbc9343d03ff4d3661db01009142c697d833030a73c0cd3b6bd9d45aa0d2c:1"
+      ],
+      "broadcast_count": 1,
+      "restart_while_broadcast": true,
+      "change_returned_to_hot_wallet": true
+    }
+  },
+  "baseline_dry_run": "选币池摘要: 索引器返回 1 枚；跳过未确认 0 / --db 占用 0 / .pending 认领 0 / 非目标资产或零代币 0；候选池 1 枚；最终选中 1 枚（代币 cell 0 枚 + 普通 CKB cell 1 枚）\n  来源钱包（签名钱包）: ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqfhcf0tqd9mmk8tkappl93pfxz5qwu6nzqz0vl5k\n== replenish 计划 ==\n  目标地址: ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqt8z6secf0pfvnmcm5wva4m952fad8u7ecgkmvke\n  输入  b7c0402b0185998d0dd5e99589aedc22998ebde81c2880a6307d0d72e6f40c5c:1 cap=20400.00000000 CKB token=None\n  输出1 cap=10062.00000000 CKB token=None（普通 CKB） -> destination（目标热钱包）\n  输出2 cap=10062.00000000 CKB token=None（普通 CKB） -> destination（目标热钱包）\n  输出3 cap=275.99997295 CKB token=None（普通 CKB） -> self（出资钱包找零）\n  预计手续费: 2705 shannons (0.00002705 CKB)\n  tx_hash: 0x65b7cc752cef22e8627f459250f239f7ce62cf27bb549bc69097c10db350fd58\ndry-run：未保存证据、未广播。确认无误后加 --send 执行。\n",
+  "baseline_lost_response": "选币池摘要: 索引器返回 1 枚；跳过未确认 0 / --db 占用 0 / .pending 认领 0 / 非目标资产或零代币 0；候选池 1 枚；最终选中 1 枚（代币 cell 0 枚 + 普通 CKB cell 1 枚）\n  来源钱包（签名钱包）: ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqfhcf0tqd9mmk8tkappl93pfxz5qwu6nzqz0vl5k\n== replenish 计划 ==\n  目标地址: ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqt8z6secf0pfvnmcm5wva4m952fad8u7ecgkmvke\n  输入  b7c0402b0185998d0dd5e99589aedc22998ebde81c2880a6307d0d72e6f40c5c:1 cap=20400.00000000 CKB token=None\n  输出1 cap=10062.00000000 CKB token=None（普通 CKB） -> destination（目标热钱包）\n  输出2 cap=10062.00000000 CKB token=None（普通 CKB） -> destination（目标热钱包）\n  输出3 cap=275.99997295 CKB token=None（普通 CKB） -> self（出资钱包找零）\n  预计手续费: 2705 shannons (0.00002705 CKB)\n  tx_hash: 0x65b7cc752cef22e8627f459250f239f7ce62cf27bb549bc69097c10db350fd58\n证据已原子落盘: <isolated-run>/ops/baseline.json\nfaucet-ops: 广播失败: http error: `error sending request for url (<loopback-rpc>)`\n  证据与待定台账已保留：先 `faucet-ops status --tag baseline` 查链；\n  响应不明用 `resend --tag baseline` 重播原字节；确认丢弃后 `release --tag baseline --confirm`。\n",
+  "baseline_precommit_status": "baseline: Pending (tx 0x65b7cc752cef22e8627f459250f239f7ce62cf27bb549bc69097c10db350fd58)\n交易尚未确认，保留输入占用\n",
+  "baseline_status": "baseline: Committed (tx 0x65b7cc752cef22e8627f459250f239f7ce62cf27bb549bc69097c10db350fd58)\n",
+  "faucet_fixture": "Proxy translates only the faucet chain name and genesis identity. Sender binary from 137db56 uses the local sighash dep group. All transactions use normal isolated node validation.",
+  "result": "passed"
+}

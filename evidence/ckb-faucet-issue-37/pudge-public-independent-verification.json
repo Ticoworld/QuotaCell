@@ -1,0 +1,64 @@
+{
+  "rpc": "https://testnet.ckbapp.dev/",
+  "verified": [
+    {
+      "stage": "prepare",
+      "hash": "0x2a9ecdea05b61a34a7b9f71dbf5e532c3e167d3fe3ac813af97ebf74a99f5af3",
+      "block": 23580028
+    },
+    {
+      "stage": "genesis",
+      "hash": "0x26a1ab57da918146f5492dc1a93397efae7eafbf790ebb329ec9c2587c50fb62",
+      "block": 23580064
+    },
+    {
+      "stage": "fund",
+      "hash": "0x9a0f941334d6a30936fccc4c689ec087a1b9cf4542cda5e03d49aebf6bfda606",
+      "block": 23580070
+    },
+    {
+      "stage": "refill",
+      "hash": "0xfc86e2a0206ecde3a4e3b644f4f76ac9af8b72f66aefc71ea1a290901cf3f940",
+      "block": 23580117
+    },
+    {
+      "stage": "split-public",
+      "hash": "0x1d8582ca89bb1a1ebe5827e4194403fca8c6eb52b9ca53c8324869b9a72e2473",
+      "block": 23580127
+    },
+    {
+      "stage": "baseline-public",
+      "hash": "0xc936417b8bd7c17cfba3bf5d64f655a70a89c0941b7443f6cd6509618e47f085",
+      "block": 23580132
+    },
+    {
+      "stage": "sender_split",
+      "hash": "0xb423b3b6b70d43b0ed0b875f9f8d25826f81bafe92eb84d1429a9e1604dc6886",
+      "block": 23580201
+    },
+    {
+      "stage": "refill2",
+      "hash": "0x0ffc294d34dee6c976de19053a6fd5540ea17aaa643244a00f00a2b83cecb98b",
+      "block": 23580216
+    },
+    {
+      "stage": "sender_refill2",
+      "hash": "0x9954803ed3cbd65f5fc66ab3a75189ebe0c8b8681c9627776d96e4b8f7afbf44",
+      "block": 23580223
+    },
+    {
+      "stage": "revoke",
+      "hash": "0x933a3305788ee531c8d1d90a2a5bf3ac2b0b0ee117e33aff6ada79dc7aa7950e",
+      "block": 23580245
+    },
+    {
+      "stage": "close",
+      "hash": "0x0f0024b999e406eb849f6737fd9d1030ec9a589b89db9a6b539178653e2f3fad",
+      "block": 23580255
+    }
+  ],
+  "sharedPolicyLive": true,
+  "tombstoneCKB": 134,
+  "pocketReturnCKB": 376,
+  "guardedFaucetBroadcasts": 4
+}

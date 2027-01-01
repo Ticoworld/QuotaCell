@@ -1,0 +1,126 @@
+{
+  "ckb_version": "ckb 0.210.0 (2592ddf 2026-09-17)",
+  "environment": "isolated ckb_dev",
+  "transactions": {
+    "deploy": {
+      "hash": "0x692a803552e7ae0d1c32e5487f69831f3ebf41cd61c3116691c2c40872fdf365",
+      "block_height": 4,
+      "block_hash": "0xc25340415260e9e328bd4ca7e37e99a56136f42a8fddb77537f2c43cdeab3629",
+      "inputs": [
+        {
+          "index": "0x6",
+          "tx_hash": "0x884b277b9cf5b8afe6082adaea43e2143d8208d12d24986e3c23f7554ffb8b3c"
+        }
+      ]
+    },
+    "prepare": {
+      "hash": "0xb7c0402b0185998d0dd5e99589aedc22998ebde81c2880a6307d0d72e6f40c5c",
+      "block_height": 8,
+      "block_hash": "0x8a6d85ed319e7ed016807438a14a7f0c92f48e864ee2e2b61e855ab91cc8854f",
+      "inputs": [
+        {
+          "index": "0x3",
+          "tx_hash": "0x692a803552e7ae0d1c32e5487f69831f3ebf41cd61c3116691c2c40872fdf365"
+        }
+      ]
+    },
+    "genesis": {
+      "hash": "0xe7f02292f2cc460eb6fb719642928477a2e8f6ced290e6bd636733209aeafe6e",
+      "block_height": 12,
+      "block_hash": "0x449b91e93944ce0a9c75d5d2d0c8d2f127e213d0a6cbeded4e619066fe04fd76",
+      "inputs": [
+        {
+          "index": "0x2",
+          "tx_hash": "0xb7c0402b0185998d0dd5e99589aedc22998ebde81c2880a6307d0d72e6f40c5c"
+        }
+      ]
+    },
+    "fund": {
+      "hash": "0x5a02a8440740a71e615f662b72392eda219f188f349eb93aa88871afe720ac54",
+      "block_height": 15,
+      "block_hash": "0x9397e3f0bfc6376462b5c02154f9390a5addd53ef69f2e8d451489e04c931fc5",
+      "inputs": [
+        {
+          "index": "0x1",
+          "tx_hash": "0xe7f02292f2cc460eb6fb719642928477a2e8f6ced290e6bd636733209aeafe6e"
+        }
+      ]
+    },
+    "refill": {
+      "hash": "0x676e64aa692aefb542ada0adea149c07855296b9ded914bd8b39a9c2f77bca53",
+      "block_height": 22,
+      "block_hash": "0x4c4bdd7120bde6736abfbeeb72534a4c22d97868b6b4e2a573ecd9e41ddf830d",
+      "inputs": [
+        {
+          "index": "0x0",
+          "tx_hash": "0xe7f02292f2cc460eb6fb719642928477a2e8f6ced290e6bd636733209aeafe6e"
+        },
+        {
+          "index": "0x0",
+          "tx_hash": "0xb7c0402b0185998d0dd5e99589aedc22998ebde81c2880a6307d0d72e6f40c5c"
+        },
+        {
+          "index": "0x0",
+          "tx_hash": "0x5a02a8440740a71e615f662b72392eda219f188f349eb93aa88871afe720ac54"
+        }
+      ]
+    }
+  },
+  "inventory": {
+    "before": {
+      "indexer_tip_block": 19,
+      "min_confirmations": 4,
+      "available_cells": [],
+      "unconfirmed_cells": 0,
+      "queued_claims": 1,
+      "max_fundable_queued_claims": 0,
+      "in_flight_batches": []
+    },
+    "refill_depth_0": {
+      "indexer_tip_block": 22,
+      "min_confirmations": 4,
+      "available_cells": [],
+      "unconfirmed_cells": 1,
+      "queued_claims": 1,
+      "max_fundable_queued_claims": 0,
+      "in_flight_batches": []
+    }
+  },
+  "genesis": "0x39fc09b81598f4c4be0576a675e81a05585c6d0ebc3eff438f5c4d9e4673a823",
+  "negative_cases": [
+    {
+      "chain": "ckb_dev",
+      "genesis": "0x39fc09b81598f4c4be0576a675e81a05585c6d0ebc3eff438f5c4d9e4673a823",
+      "label": "over-limit",
+      "method": "send_transaction",
+      "hash": "0xb5cc5360553b6db7569ffac20c5f76f42a444f96e0cef91bf1b34943b5b48363",
+      "rejection": {
+        "code": -302,
+        "message": "TransactionFailedToVerify: Verification failed Script(TransactionScriptError { source: Inputs[0].Type, cause: ValidationFailure: see error code 18 on page https://nervosnetwork.github.io/ckb-script-error-codes/by-data-hash/d03e5921d5499f74ee734d48e51915a0b996840de1bcfc6a6703007ad810714e.html#18 })",
+        "data": "Verification(Error { kind: Script, inner: TransactionScriptError { source: Inputs[0].Type, cause: ValidationFailure: see error code 18 on page https://nervosnetwork.github.io/ckb-script-error-codes/by-data-hash/d03e5921d5499f74ee734d48e51915a0b996840de1bcfc6a6703007ad810714e.html#18 } })"
+      }
+    },
+    {
+      "chain": "ckb_dev",
+      "genesis": "0x39fc09b81598f4c4be0576a675e81a05585c6d0ebc3eff438f5c4d9e4673a823",
+      "label": "recipient",
+      "method": "send_transaction",
+      "hash": "0xb554968e6bf08ad9350b53429b6a3eb3e58411aab7a35c0776888e5e5d7753a2",
+      "rejection": {
+        "code": -302,
+        "message": "TransactionFailedToVerify: Verification failed Script(TransactionScriptError { source: Inputs[0].Type, cause: ValidationFailure: see error code 28 on page https://nervosnetwork.github.io/ckb-script-error-codes/by-data-hash/d03e5921d5499f74ee734d48e51915a0b996840de1bcfc6a6703007ad810714e.html#28 })",
+        "data": "Verification(Error { kind: Script, inner: TransactionScriptError { source: Inputs[0].Type, cause: ValidationFailure: see error code 28 on page https://nervosnetwork.github.io/ckb-script-error-codes/by-data-hash/d03e5921d5499f74ee734d48e51915a0b996840de1bcfc6a6703007ad810714e.html#28 } })"
+      }
+    }
+  ],
+  "claim": {
+    "deduped": false,
+    "id": 1,
+    "status": "queued"
+  },
+  "quota_recovery": {
+    "dropped_submission_response": "0x676e64aa692aefb542ada0adea149c07855296b9ded914bd8b39a9c2f77bca53",
+    "same_hash_committed": true,
+    "resubmissions": 0
+  }
+}
