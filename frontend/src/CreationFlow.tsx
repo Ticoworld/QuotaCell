@@ -348,7 +348,7 @@ export function CreationFlow({ pudgeReadOnly, prepareOnly, canPrepareCreation, c
         <input maxLength={60} value={pocketName} onChange={event => setPocketName(event.target.value)}/>
         <small>{t('pocketNameLocal')}</small>
       </label>
-      <p className="quiet-note mt-3 text-xs leading-5 text-slate-500">{t('draftCapacity')}</p>
+      <div className="consequence-box mt-4 grid gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-xs leading-5 text-amber-950"><strong className="text-sm font-semibold">{t('beforeYouCreate')}</strong><p className="m-0 text-amber-950">{t('draftCapacity')}</p><p className="m-0 text-amber-950">{t('ckbOnlyDisclosure')}</p><p className="m-0 text-amber-950">{t('recoveryDisclosure')}</p></div>
       {!canPrepareCreation && <p className="quiet-note mt-3 text-sm text-slate-700" role="status">{pudgeReadOnly ? t('readonlyAction') : creationBlocked ? t('unresolvedBody') : creationDiscoveryPending ? t('pudgeUnavailable') : t('creationUnavailable')}</p>}
     </section>}
 
