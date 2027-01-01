@@ -1,4 +1,5 @@
 import type { PocketState, WalletIdentity } from './domain';
+import {trycoveWallet} from './trycove-wallet';
 
 const STANDARD_LOCK = '0x9bd7e06f3ecf4be0f2fcd2188b23f1b9fcc88e5d4b65a8637b17723bbda3cce8';
 const PUDGE_GENESIS = '0x10639e0895502b5688a6be8cf69460d76541bfa4821629d86d62ba0aae3f9606';
@@ -67,6 +68,7 @@ export class CkbWalletSession {
   private restoreInFlight?: Promise<WalletIdentity | null>;
 
   get hasSigner() { return Boolean(this.signer); }
+  get usesTrycoveWallet() { return !!trycoveWallet && this.signer === trycoveWallet; }
   get connectorReady() { return Boolean(this.state?.ready); }
 
   private connector() {
@@ -112,7 +114,7 @@ export class CkbWalletSession {
     try { connected = await signer.isConnected(); }
     catch (cause) { throw new WalletTemporarilyUnavailableError(cause); }
     if (!connected) throw new Error('Wallet disconnected. Connect again to continue.');
-    if (walletName !== 'UTXO Global Wallet' && !(signer instanceof connector.SignerJsonRpc)) {
+    if (signer !== trycoveWallet && walletName !== 'UTXO Global Wallet' && !(signer instanceof connector.SignerJsonRpc)) {
       throw new Error('This Pocket requires UTXO Global Wallet or a Khie CKB signer.');
     }
     if (signer.signType !== connector.SignerSignType.CkbSecp256k1) throw new Error('QCN4 needs a CKB secp256k1 wallet account.');

@@ -10,3 +10,8 @@
   from = "/*"
   to = "/index.html"
   status = 200
+
+[[headers]]
+  for = "/app"
+  [headers.values]
+    Content-Security-Policy = "frame-ancestors 'self' https://trycove.netlify.app"

@@ -13,6 +13,13 @@ assert.throws(()=>buildAcceptanceTransaction({operation:'sign-only',publicKey:'0
 assert.throws(()=>buildAcceptanceTransaction({operation:'sign-only',publicKey,cells:[cell(100n*100000000n)],feeRate:0}),/fee estimate/);
 const code=await fs.readFile(new URL('../../policy/build/allowance-native-v2',import.meta.url));
 const deployment=buildAcceptanceTransaction({operation:'deployment',publicKey,cells:[cell(24000n*100000000n)],feeRate:rate,code});
+const custody={codeHash:lock.codeHash,hashType:lock.hashType,args:'0x'+'f0'.repeat(20)};
+const dedicated=buildAcceptanceTransaction({operation:'deployment',publicKey,cells:[cell(24000n*100000000n)],feeRate:rate,code,custodyLock:custody});
+assert(dedicated.tx.outputs[0].lock.eq(custody));
+assert(dedicated.tx.outputs[1].lock.eq(lock));
+assert.throws(()=>buildAcceptanceTransaction({operation:'deployment',publicKey,cells:[cell(24000n*100000000n)],feeRate:rate,code,custodyLock:lock}),/must differ/);
+const reserved={tx_hash:'0xd6654da12e92d44a37b9c48a7b27db325fa3e68cc50f3e17ce74a791523c00d0',index:'0x0'};
+assert.throws(()=>buildAcceptanceTransaction({operation:'deployment',publicKey,cells:[{...cell(24000n*100000000n),outPoint:reserved}],feeRate:rate,code,custodyLock:custody}),/23,722/);
 assert.equal(deployment.tx.outputs.length,2);assert.equal(deployment.tx.outputs[0].capacity,23661n*100000000n);assert.equal(c.hashCkb(c.bytesFrom(deployment.tx.outputsData[0])),Q_HASH);assert(deployment.tx.outputs[0].lock.eq(lock));assert(deployment.tx.outputs[1].lock.eq(lock));assert.equal(deployment.input-deployment.change-deployment.codeCapacity,deployment.fee);assert.equal(deployment.fee,rate*26n);
 assert.throws(()=>buildAcceptanceTransaction({operation:'deployment',publicKey,cells:[cell(23722n*100000000n)],feeRate:rate,code}),/23,722/);
 const wrong=Buffer.from(code);wrong[0]^=1;assert.throws(()=>buildAcceptanceTransaction({operation:'deployment',publicKey,cells:[cell(24000n*100000000n)],feeRate:rate,code:wrong}),/hash mismatch/);

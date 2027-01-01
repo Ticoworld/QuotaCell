@@ -21,6 +21,7 @@ import { OperationDialog, type Intent, type Operation } from './OperationDialog'
 import { PocketPicker, pocketNameKey } from './PocketPicker';
 import { createPocketDraft, listPocketDrafts, pocketDraftIndexKey, removePocketDraft } from './drafts';
 import { clearPaymentIntent, paymentRequestFromIntent, readSavedPaymentIntent, type SavedPaymentIntent } from './paymentIntent';
+import { trycoveWallet } from './trycove-wallet';
 
 type ActorRole = 'owner' | 'alice' | 'ben' | 'unrecognized';
 type SignedPending = { transaction: string; hash: string };
@@ -50,7 +51,7 @@ function actorRole(identity: WalletIdentity | null, state: PocketState | null): 
 function localizedError(message: string, t: (key: string) => string): string {
   const rules: Array<[RegExp, string]> = [
     [/preparation is taking longer than expected/i, 'preparationStillProcessing'],
-    [/pocket backend|failed to fetch|networkerror|invalid response|empty response|unexpected end of json/i, 'backendUnavailable'],
+    [/pocket backend|failed to fetch|networkerror|invalid response|empty response|unexpected end of json/i, browserMode ? 'pudgeUnavailable' : 'backendUnavailable'],
     [/wallet disconnected|not connected|connect again/i, 'walletDisconnectedError'],
     [/only the UTXO Global|verified UTXO Global/i, 'unsupportedWalletError'],
     [/CKB secp256k1|signing scheme/i, 'signingSchemeError'],
@@ -65,7 +66,7 @@ function localizedError(message: string, t: (key: string) => string): string {
     [/No Pocket is open|already open/i, 'pocketStateError'],
     [/needs a plain cell covering policy capacity/i, 'ownerCellError'],
     [/Pudge transactions are disabled/i, 'readonlyAction'],
-    [/User rejected|rejected.*wallet|canceled/i, 'walletCanceledError'],
+    [/User rejected|rejected.*wallet|rejected in Trycove|canceled/i, 'walletCanceledError'],
     [/Recipient changed|approved recipient/i, 'recipientPolicyError'],
     [/An earlier outcome is uncertain|outcome is uncertain/i, 'unresolvedBody'],
     [/signing request ID was reused|parameters changed|request belongs to another Pocket/i, 'preparationParametersChanged'],
@@ -107,6 +108,7 @@ function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [intent, setIntent] = useState<Intent | null>(null);
   const [resumePayment, setResumePayment] = useState<SavedPaymentIntent | null>(() => readSavedPaymentIntent());
+  const resumedTrycovePayment = useRef(false);
   const [prepared, setPrepared] = useState<PreparedTransaction | null>(null);
   const [working, setWorking] = useState(false);
   const [operationError, setOperationError] = useState('');
@@ -122,6 +124,7 @@ function App() {
   const [selectedPocketError, setSelectedPocketError] = useState(false);
   const [activeDraftId, setActiveDraftId] = useState('');
   const [activeDraftOwner, setActiveDraftOwner] = useState('');
+  const [activeDraftGenesis, setActiveDraftGenesis] = useState('');
   const [draftVersion, setDraftVersion] = useState(0);
   const [pocketChoices, setPocketChoices] = useState<NonNullable<PocketState['discovery']>>([]);
   const [pocketListLoading, setPocketListLoading] = useState(false);
@@ -192,8 +195,9 @@ function App() {
           stateActorRef.current = null;
           setStateActor(null);
           setLoadError(message);
-        } else if (lastGoodState.current && stateActorRef.current === actor?.toLowerCase() &&
-          lastGoodState.current.pocket === new URLSearchParams(route).get('pocket')) setStateStale(true);
+        } else if (lastGoodState.current && stateActorRef.current === (actor?.toLowerCase() ?? null) &&
+          (lastGoodState.current.pocket?.toLowerCase() ?? null) ===
+            (new URLSearchParams(route).get('pocket')?.toLowerCase() ?? null)) setStateStale(true);
         else { setState(null); setLoadError(message); }
         return null;
       } finally {
@@ -378,9 +382,12 @@ function App() {
   }, [pendingPeople, state?.pocket, state?.genesis, state?.empty]);
 
   const role = useMemo(() => actorRole(identity, state), [identity, state]);
-  const draftIndexKey = identity && state?.genesis ? pocketDraftIndexKey(state.genesis, identity.publicKey) : '';
+  const draftGenesis = state?.genesis || (browserMode ? publicDiscoveryNetwork.genesis : '');
+  const draftIndexKey = identity && draftGenesis ? pocketDraftIndexKey(draftGenesis, identity.publicKey) : '';
   const savedDrafts = useMemo(() => draftIndexKey ? listPocketDrafts(draftIndexKey) : [], [draftIndexKey, draftVersion]);
-  const activeDraftKey = draftIndexKey && activeDraftId ? `${draftIndexKey}:draft:${activeDraftId}` : '';
+  const activeDraftIndexKey = activeDraftGenesis && activeDraftOwner && identity?.publicKey.toLowerCase() === activeDraftOwner
+    ? pocketDraftIndexKey(activeDraftGenesis, activeDraftOwner) : '';
+  const activeDraftKey = activeDraftIndexKey && activeDraftId ? `${activeDraftIndexKey}:draft:${activeDraftId}` : '';
   const delegates = state?.delegates || [];
   const activeDelegate = role === 'alice' || role === 'ben' ? delegates.find((delegate) => delegate.role === role) : undefined;
   const funds = BigInt(state?.fundShannons || 0);
@@ -438,6 +445,7 @@ function App() {
     (transactionNotice.state === 'committed' && !noticeRecorded)
   ));
   const actionsBlocked = Boolean(stateStale || state?.unresolved || clientTransactionUnresolved);
+  const creationDiscoveryPending = browserMode && (stateStale || !state || stateActor !== activeDraftOwner);
   const depositBlocked = Boolean(stateStale || clientTransactionUnresolved || state?.unresolved && !state.depositMayPrepare);
 
   const labelFor = (publicKey: string | undefined, fallback: string) => metadata[publicKey || '']?.name?.trim() || fallback;
@@ -525,9 +533,9 @@ function App() {
   };
 
   const prepareCreation = async (body: unknown, people: People, pocketName?: string) => {
-    if (stateStale) throw new Error(t('stateRefreshPaused'));
+    if (stateStale || creationDiscoveryPending) throw new Error(t('pudgeUnavailable'));
     if (state?.unresolved || clientTransactionUnresolved) throw new Error(t('unresolvedBody'));
-    if (state?.multiPocket !== true) throw new Error(t('creationUnavailable'));
+    if (state?.multiPocket !== true || state.genesis !== activeDraftGenesis || !activeDraftIndexKey) throw new Error(t('creationUnavailable'));
     if (pudgeReadOnly) throw new Error(t('readonlyAction'));
     setWorking(true); setOperationError('');
     try {
@@ -568,16 +576,15 @@ function App() {
     finally { setPocketListLoading(false); }
   };
   const startNewDraft = () => {
-    if (!identity || !state?.genesis) { setIdentityError(t('connectToSeeActions')); return; }
+    if (!identity || !draftIndexKey) { setIdentityError(t('connectToSeeActions')); return; }
     try {
-      const indexKey = pocketDraftIndexKey(state.genesis, identity.publicKey);
-      const id = createPocketDraft(indexKey);
-      setActiveDraftId(id); setActiveDraftOwner(identity.publicKey.toLowerCase()); setShowPocketList(false); setShowCreation(true);
+      const id = createPocketDraft(draftIndexKey);
+      setActiveDraftId(id); setActiveDraftOwner(identity.publicKey.toLowerCase()); setActiveDraftGenesis(draftGenesis); setShowPocketList(false); setShowCreation(true);
     } catch { setIdentityError(t('draftSaveError')); }
   };
   const resumeDraft = (draftId: string) => {
     if (!identity || !draftIndexKey || !savedDrafts.some((draft) => draft.id === draftId)) return;
-    setActiveDraftId(draftId); setActiveDraftOwner(identity.publicKey.toLowerCase()); setShowPocketList(false); setShowCreation(true);
+    setActiveDraftId(draftId); setActiveDraftOwner(identity.publicKey.toLowerCase()); setActiveDraftGenesis(draftGenesis); setShowPocketList(false); setShowCreation(true);
   };
   const discardDraft = (draftId: string) => {
     if (!draftIndexKey || !savedDrafts.some((draft) => draft.id === draftId)) return false;
@@ -795,6 +802,7 @@ function App() {
       if (pocket) {
         if (approvedHash !== hash) throw new Error('Wallet altered transaction');
         await persistBrowserSignature(pocket, request.id, signed);
+        if (wallet.usesTrycoveWallet) trycoveWallet?.clearPendingPayment();
       }
       if (intent?.operation === 'pay') { clearPaymentIntent(); setResumePayment(null); }
       if (pocket) {
@@ -812,6 +820,17 @@ function App() {
       setOperationError(localizedError(message, t));
     } finally { setWorking(false); }
   };
+
+  useEffect(() => {
+    if (resumedTrycovePayment.current || !trycoveWallet || !wallet.usesTrycoveWallet || !identity || !state?.pocket ||
+        !resumePayment || intent?.operation !== 'pay' || prepared || working || actionsBlocked || pudgeActionsDisabled ||
+        resumePayment.pocket.toLowerCase() !== state.pocket.toLowerCase()) return;
+    const stored = readBrowserIntent(state.pocket, identity.publicKey.toLowerCase(), resumePayment.id);
+    if (!stored || !trycoveWallet.canResumePayment(stored.prepared.transaction)) return;
+    resumedTrycovePayment.current = true;
+    setPrepared(stored.prepared);
+    void signPrepared(stored.prepared);
+  }, [identity, state, resumePayment, intent, prepared, working, actionsBlocked, pudgeActionsDisabled, signPrepared]);
 
   const discardPending = async () => {
     if (browserMode && prepared) await cancelBrowserIntent(prepared.journalScope || requireBrowserPocket(), prepared.id);
@@ -1006,7 +1025,7 @@ function App() {
     {stateStale && !selectedPocketLoading && !selectedPocketError && !showPocketList && <div className="mx-auto mt-3 w-[min(calc(100%-2rem),64rem)] rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900" role="status">{t(waitingForIndex ? 'confirmedIndexing' : 'stateRefreshPaused')}</div>}
     {(showCreation || browserMode && !selectedPocketId) && transactionNotice && <TransactionNoticePanel notice={transactionNotice} title={noticeTitle} pudge={pudge} explorerUrl={explorerUrl} t={t} className="mx-auto mt-3 w-[min(calc(100%-2rem),64rem)]" onCheckStatus={() => void checkNoticeStatus()} checkingStatus={noticeCheckBusy}/>}
 
-    {showCreation && identity && state?.genesis && activeDraftId && activeDraftKey ? <CreationFlow key={`${state.genesis}:${activeDraftOwner}:${activeDraftId}`} draftId={activeDraftId} draftIndexKey={draftIndexKey} draftKey={activeDraftKey} pudgeReadOnly={pudgeReadOnly} prepareOnly={pudgePrepareOnly} canPrepareCreation={state.multiPocket === true && !pudgeReadOnly && !actionsBlocked} creationBlocked={Boolean(state.unresolved || clientTransactionUnresolved)} connectedIdentity={identity} onConnectParticipant={connectParticipant} onPrepare={prepareCreation} onCancel={() => { setActiveDraftId(''); setActiveDraftOwner(''); setShowCreation(false); setShowPocketList(false); setPocketListError(''); }}/> : state?.creationRecovery ? <main className="loading-page mx-auto grid min-h-[55vh] w-[min(100%-2rem,64rem)] place-items-center text-slate-600"><section className="load-error w-full max-w-xl rounded-lg border border-red-200 bg-white p-5 shadow-sm" role="alert"><h1 className="text-lg font-semibold text-red-900">{t('creationRecoveryTitle')}</h1><p className="text-sm leading-6 text-slate-700">{t('creationRecoveryBody', { state: state.creationRecovery.state })}</p><p className="break-all text-xs text-slate-600"><code dir="ltr">{state.creationRecovery.txHash}</code></p><button className="secondary-button" disabled={reconcileBusy} onClick={() => void runReconcile()}>{reconcileBusy ? t('preparing') : t('reconcile')}</button></section></main>
+    {showCreation && identity && activeDraftKey ? <CreationFlow key={activeDraftKey} draftId={activeDraftId} draftIndexKey={activeDraftIndexKey} draftKey={activeDraftKey} pudgeReadOnly={pudgeReadOnly} prepareOnly={pudgePrepareOnly} canPrepareCreation={state?.multiPocket === true && state.genesis === activeDraftGenesis && !creationDiscoveryPending && !pudgeReadOnly && !actionsBlocked} creationDiscoveryPending={creationDiscoveryPending} creationBlocked={Boolean(state?.unresolved || clientTransactionUnresolved)} connectedIdentity={identity} onConnectParticipant={connectParticipant} onPrepare={prepareCreation} onCancel={() => { setActiveDraftId(''); setActiveDraftOwner(''); setShowCreation(false); setShowPocketList(false); setPocketListError(''); }}/> : state?.creationRecovery ? <main className="loading-page mx-auto grid min-h-[55vh] w-[min(100%-2rem,64rem)] place-items-center text-slate-600"><section className="load-error w-full max-w-xl rounded-lg border border-red-200 bg-white p-5 shadow-sm" role="alert"><h1 className="text-lg font-semibold text-red-900">{t('creationRecoveryTitle')}</h1><p className="text-sm leading-6 text-slate-700">{t('creationRecoveryBody', { state: state.creationRecovery.state })}</p><p className="break-all text-xs text-slate-600"><code dir="ltr">{state.creationRecovery.txHash}</code></p><button className="secondary-button" disabled={reconcileBusy} onClick={() => void runReconcile()}>{reconcileBusy ? t('preparing') : t('reconcile')}</button></section></main>
       : selectedPocketLoading ? <main className="mx-auto min-h-[min(66vh,620px)] w-[min(100%-2rem,64rem)] py-7 sm:py-10" aria-busy="true"><div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><h1 className="m-0 text-2xl font-bold text-navy">{t('openingPocket')}</h1><p className="mt-1 text-sm text-slate-600" role="status">{t('verifyingPocket')}</p></div><button className="secondary-button" type="button" onClick={() => void openPocketList()}>{t('backToMyPockets')}</button></div><section className="grid grid-cols-1 gap-3 md:grid-cols-2" aria-hidden="true"><div className="animate-pulse rounded-lg border border-line bg-white p-5"><div className="mb-4 h-3 w-28 rounded-sm bg-slate-200"/><div className="mb-3 h-9 w-40 rounded-sm bg-slate-100"/><div className="h-3 w-3/4 rounded-sm bg-slate-100"/></div><div className="animate-pulse rounded-lg border border-line bg-white p-5"><div className="mb-4 h-3 w-32 rounded-sm bg-slate-200"/><div className="mb-3 h-9 w-36 rounded-sm bg-slate-100"/><div className="h-3 w-2/3 rounded-sm bg-slate-100"/></div></section><div className="mt-7 divide-y divide-slate-200 border-y border-slate-200" aria-hidden="true">{[0, 1, 2].map((item) => <div key={item} className="flex items-center justify-between gap-4 py-4"><div className="animate-pulse space-y-2"><div className="h-3 w-32 rounded-sm bg-slate-200"/><div className="h-3 w-56 max-w-[70vw] rounded-sm bg-slate-100"/></div><div className="h-10 w-28 animate-pulse rounded-md bg-slate-100"/></div>)}</div></main>
       : selectedPocketError ? <main className="mx-auto grid min-h-[min(66vh,620px)] w-[min(100%-2rem,64rem)] place-items-center py-10"><section className="w-full max-w-xl rounded-md border border-red-200 bg-white p-5" role="alert"><h1 className="m-0 text-lg font-semibold text-navy">{t('pocketLoadFailed')}</h1><p className="my-2 text-sm leading-6 text-slate-600">{t(/index|canonical|page|ambiguous/i.test(loadError) ? 'publicIndexerLag' : 'pocketCouldNotBeVerified')}</p><div className="mt-4 flex flex-wrap gap-2"><button className="primary-button" type="button" onClick={() => void loadSelectedPocket(selectedPocketId)}>{t('retry')}</button></div></section></main>
       : state?.connectRequired ? <main className="empty-pocket-page mx-auto flex min-h-[min(66vh,620px)] w-[min(100%-2rem,64rem)] flex-col items-start justify-center py-10"><h1 className="mb-2 text-xl font-semibold text-navy">{t('activePocket')}</h1><p className="mb-5 text-sm text-slate-600">{t('pocketLinkConnect')}</p><button className="primary-button" type="button" onClick={() => void connectWallet()} disabled={walletBusy}>{walletBusy ? t('connectingWallet') : t('disconnected')}</button></main>
@@ -1098,7 +1117,7 @@ function App() {
 
     {state && !state.empty && !state.discovery && !state.connectRequired && !showPocketList && !selectedPocketLoading && !selectedPocketError && <footer className="app-footer mx-auto flex w-[min(100%-2rem,64rem)] flex-col justify-between gap-2 pb-6 text-[11px] text-slate-500 sm:flex-row sm:gap-5"><span className="max-w-2xl">{t(browserMode ? 'browserDisclosure' : 'localDisclosure')}</span></footer>}
 
-    {state && <OperationDialog intent={intent} prepared={prepared} pendingSigned={pendingSigned} state={state} identity={identity} delegates={delegates} history={history} recipientAddresses={recipientAddresses} working={working} error={operationError} resumePayment={resumePayment} onPrepare={prepareOperation} onCancelPreparation={cancelPaymentPreparation} onSign={signPrepared} onSubmitSigned={({ transaction, hash }) => submitSigned(transaction, hash)} onDiscardSigned={discardPending} canSubmitSigned={!pudgeActionsDisabled} onConnectSigner={connectExpectedSigner} onClose={closeDialog}/>}
+    {state && <OperationDialog intent={intent} prepared={prepared} pendingSigned={pendingSigned} state={state} identity={identity} delegates={delegates} history={history} recipientAddresses={recipientAddresses} working={working} error={operationError} resumePayment={resumePayment} onPrepare={prepareOperation} onCancelPreparation={cancelPaymentPreparation} onSign={signPrepared} onSubmitSigned={({ transaction, hash }) => submitSigned(transaction, hash)} onDiscardSigned={discardPending} canSubmitSigned={!pudgeActionsDisabled} trialPayment={wallet.usesTrycoveWallet} onConnectSigner={connectExpectedSigner} onClose={closeDialog}/>}
     {editPerson && <EditParticipantDialog participant={editPerson} initial={metadata[editPerson.publicKey]} onClose={() => setEditPerson(null)} onSave={saveName} t={t}/>}
 
     <AlertDialog.Root open={retryDialogOpen} onOpenChange={(open) => { if (!retryBusy) setRetryDialogOpen(open); }}>
@@ -1167,14 +1186,19 @@ function CccSessionBridge() {
   useLayoutEffect(() => {
     wallet.attachConnectorState({
       ready: true,
-      signer: connection.signerInfo?.signer as any,
-      walletName: connection.wallet?.name,
+      signer: trycoveWallet ?? (connection.signerInfo?.signer as any),
+      walletName: trycoveWallet ? 'Trycove temporary wallet' : connection.wallet?.name,
       open: connection.open,
       disconnect: connection.disconnect,
       isOpen: connection.isOpen,
     });
   }, [connection.signerInfo?.signer, connection.wallet?.name, connection.open, connection.disconnect, connection.isOpen]);
-  return <AppRouter/>;
+  return <>
+    {trycoveWallet && window.parent === window && <aside className="announcement" aria-label="Trycove wallet">
+      <a href={trycoveWallet.roomUrl} target="_blank" rel="noreferrer">Open approvals and receipt in Trycove</a>
+    </aside>}
+    <AppRouter/>
+  </>;
 }
 
 const cccClient = new ccc.ClientPublicTestnet({ url: 'https://testnet.ckb.dev/', fallbacks: [] });

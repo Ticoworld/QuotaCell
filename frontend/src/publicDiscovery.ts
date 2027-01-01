@@ -2,6 +2,7 @@ import * as c from '@ckb-ccc/core';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 
 const RPC_URL = 'https://testnet.ckb.dev/';
+const BACKUP_RPC_URL = 'https://testnet.ckbapp.dev/';
 const GENESIS = '0x10639e0895502b5688a6be8cf69460d76541bfa4821629d86d62ba0aae3f9606';
 const POLICY_CODE = '0xd03e5921d5499f74ee734d48e51915a0b996840de1bcfc6a6703007ad810714e';
 const POLICY_LOCK = '0x3b521cc4b552f109d092d8cc468a8048acb53c5952dbe769d2b2f9cf6e47f7f1';
@@ -9,6 +10,7 @@ const STANDARD_LOCK = '0x9bd7e06f3ecf4be0f2fcd2188b23f1b9fcc88e5d4b65a8637b17723
 const MAX_INDEXER_LAG = 64n;
 const MAX_PAGES = 100;
 const PAGE_SIZE = 100;
+const SAFETY_READ_FALLBACK_DELAY_MS = 4_500;
 
 type Rpc = <T>(method: string, params?: unknown[]) => Promise<T>;
 type Script = { code_hash: string; hash_type: string; args: string };
@@ -42,6 +44,57 @@ let rpcActive = 0;
 const rpcQueue: (() => void)[] = [];
 const historyQueue: (() => void)[] = [];
 const safetyQueue: (() => void)[] = [];
+let backupVerifiedUntil = 0;
+let backupVerification: Promise<void> | undefined;
+
+class RpcTransportError extends Error {}
+
+async function verifyBackup() {
+  if (Date.now() < backupVerifiedUntil) return;
+  backupVerification ??= requestRpc<string>('get_block_hash', ['0x0'], 'safety', BACKUP_RPC_URL).then(genesis => {
+    if (genesis !== GENESIS) throw new Error('Backup RPC is not the verified Pudge testnet.');
+    backupVerifiedUntil = Date.now() + 60_000;
+  }).finally(() => { backupVerification = undefined; });
+  await backupVerification;
+}
+
+async function readRpc<T>(method: string, params: unknown[], purpose: string): Promise<T> {
+  const preferBackup = Date.now() < backupVerifiedUntil;
+  const firstUrl = preferBackup ? BACKUP_RPC_URL : RPC_URL;
+  const alternateUrl = preferBackup ? RPC_URL : BACKUP_RPC_URL;
+  const controller = new AbortController();
+  const { signal } = controller;
+  let startAlternate!: () => void;
+  const alternate = new Promise<T>(resolve => {
+    startAlternate = () => {
+      // The timeout and a transport failure can both trigger failover.
+      startAlternate = () => {};
+      resolve((async () => {
+        if (!preferBackup) await verifyBackup();
+        signal.throwIfAborted();
+        const result = await requestRpc<T>(method, params, purpose, alternateUrl, signal);
+        if (preferBackup && !signal.aborted) backupVerifiedUntil = 0;
+        return result;
+      })());
+    };
+  });
+  const timer = purpose === 'safety' || method === 'get_live_cell'
+    ? setTimeout(() => startAlternate(), SAFETY_READ_FALLBACK_DELAY_MS)
+    : undefined;
+  const first = requestRpc<T>(method, params, purpose, firstUrl, signal).catch(error => {
+    if (signal.aborted || !(error instanceof RpcTransportError)) throw error;
+    if (preferBackup) backupVerifiedUntil = 0;
+    startAlternate();
+    return alternate;
+  });
+  try {
+    // An alternate failure must not interrupt the preferred endpoint while it is still responding.
+    return await Promise.race([first, alternate.catch(() => first)]);
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+  }
+}
 
 export function httpRpc<T>(method: string, params: unknown[] = [], purpose: 'safety' | 'financial' | 'history' = 'financial'): Promise<T> {
   const read = method.startsWith('get_');
@@ -53,7 +106,9 @@ export function httpRpc<T>(method: string, params: unknown[] = [], purpose: 'saf
     if (rpcActive >= 6) await new Promise<void>(resolve => queue.push(resolve));
     else rpcActive++;
     const start = performance.now();
-    try { return await requestRpc<T>(method, params, purpose); }
+    try {
+      return read ? await readRpc<T>(method, params, purpose) : await requestRpc<T>(method, params, purpose, RPC_URL);
+    }
     finally {
       performance.measure('quotacell.rpc.' + method, { start, end: performance.now() });
       const next = safetyQueue.shift() ?? rpcQueue.shift() ?? historyQueue.shift();
@@ -65,18 +120,24 @@ export function httpRpc<T>(method: string, params: unknown[] = [], purpose: 'saf
   return task;
 }
 
-async function requestRpc<T>(method: string, params: unknown[], purpose: string): Promise<T> {
+async function requestRpc<T>(method: string, params: unknown[], purpose: string, url: string, cancellation?: AbortSignal): Promise<T> {
   const start = performance.now();
   const request = JSON.stringify({ jsonrpc: '2.0', id: crypto.randomUUID(), method, params });
   let responseBytes = 0;
   let outcome = 'transport';
   try {
-    const response = await fetch(RPC_URL, {
+    const timeout = AbortSignal.timeout(15_000);
+    const response = await fetch(url, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: request, signal: AbortSignal.timeout(15000), cache: 'no-store',
+      body: request, signal: cancellation ? AbortSignal.any([timeout, cancellation]) : timeout, cache: 'no-store',
     });
     outcome = String(response.status);
-    if (!response.ok) throw new Error(`Public CKB read failed (${response.status}).`);
+    if (!response.ok) {
+      const message = `Public CKB RPC failed (${response.status}).`;
+      if (response.status === 408 || response.status === 429 || response.status >= 500) throw new RpcTransportError(message);
+      throw new Error(message);
+    }
+    outcome = 'body';
     const payload = await response.text();
     responseBytes = new TextEncoder().encode(payload).byteLength;
     outcome = 'malformed';
@@ -89,11 +150,15 @@ async function requestRpc<T>(method: string, params: unknown[], purpose: string)
     outcome = 'ok';
     return body.result as T;
   } catch (error) {
+    if (cancellation?.aborted) outcome = 'cancelled';
     if (error instanceof DOMException && error.name === 'TimeoutError') outcome = 'timeout';
+    if (['transport', 'timeout', 'body', 'malformed'].includes(outcome)) {
+      throw new RpcTransportError(`Pudge RPC ${method} failed at ${new URL(url).host}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    }
     throw error;
   } finally {
     performance.measure('quotacell.transport.' + method, {
-      start, end: performance.now(), detail: { purpose, outcome, requestBytes: new TextEncoder().encode(request).byteLength, responseBytes },
+      start, end: performance.now(), detail: { purpose, outcome, endpoint: url, requestBytes: new TextEncoder().encode(request).byteLength, responseBytes },
     });
   }
 }
@@ -157,7 +222,7 @@ export async function discoverPublicPocket(pocketId: string, rpc: Rpc = httpRpc,
 }
 
 async function discover(publicKey: string | undefined, targetPocket: string | undefined, rpc: Rpc): Promise<Discovery[]> {
-  if ((await rpc<string>('get_block_hash', ['0x0'])).toLowerCase() !== GENESIS) throw new Error('Public RPC is not the verified Pudge testnet.');
+  if ((await rpc<string | null>('get_block_hash', ['0x0']))?.toLowerCase() !== GENESIS) throw new Error('Public RPC is not the verified Pudge testnet.');
   const [tip, indexed] = await Promise.all([rpc<any>('get_tip_header'), rpc<any>('get_indexer_tip')]);
   if (!tip || !indexed || !/^0x[0-9a-f]{64}$/i.test(tip.hash) || !/^0x[0-9a-f]{64}$/i.test(indexed.block_hash)) throw new Error('Invalid node or indexer tip.');
   const nodeHeight = BigInt(tip.number), indexerHeight = BigInt(indexed.block_number);
@@ -175,7 +240,8 @@ async function discover(publicKey: string | undefined, targetPocket: string | un
     if (cursor !== undefined) params.push(cursor);
     const result = await rpc<any>('get_cells', params);
     if (!result || !Array.isArray(result.objects) || typeof result.last_cursor !== 'string') throw new Error('Invalid Pudge indexer response.');
-    for (const item of result.objects) {
+    const indexedCells: any[] = result.objects;
+    const pageCandidates = await Promise.all(indexedCells.map(async (item): Promise<(typeof candidates)[number] | undefined> => {
       const point = item.out_point as OutPoint;
       if (!point || !/^0x[0-9a-f]{64}$/i.test(point.tx_hash) || !/^0x[0-9a-f]+$/i.test(point.index)) throw new Error('Invalid indexed policy outpoint.');
       if (BigInt(item.block_number) > indexerHeight) throw new Error('Indexer returned a Cell newer than its snapshot.');
@@ -185,21 +251,24 @@ async function discover(publicKey: string | undefined, targetPocket: string | un
       if (item.output_data !== item.output_data?.toLowerCase() || !/^0x(?:[0-9a-f]{2})*$/i.test(item.output_data)) throw new Error('Invalid indexed policy data.');
       const indexedPolicy = item.output.type as Script;
       const pocketId = parseScript(indexedPolicy).hash().toLowerCase();
-      if (targetPocket && pocketId !== targetPocket) continue;
+      if (targetPocket && pocketId !== targetPocket) return;
       const indexedRole = candidateRole({ output: item.output, data: { content: item.output_data } }, publicKey);
-      if (!targetPocket && !indexedRole.role) continue;
-      const live = await rpc<any>('get_live_cell', [point, true]);
+      if (!targetPocket && !indexedRole.role) return;
+      const [live, transaction] = await Promise.all([
+        rpc<any>('get_live_cell', [point, true]),
+        rpc<any>('get_transaction', [point.tx_hash]),
+      ]);
       if (live?.status !== 'live' || !live.cell?.output || live.cell.data?.content !== item.output_data || !equal(normalizeOutput(live.cell.output), normalizeOutput(item.output))) throw new Error('Indexed policy does not match its live chain Cell.');
       const policy = live.cell.output.type as Script;
       const role = indexedRole;
-      const transaction = await rpc<any>('get_transaction', [point.tx_hash]);
       if (transaction?.tx_status?.status !== 'committed' || !transaction.tx_status.block_hash) throw new Error('Indexed policy transaction is not committed.');
       const header = await rpc<any>('get_header', [transaction.tx_status.block_hash]);
       if (!header || header.number !== item.block_number || (await rpc<string>('get_block_hash', [header.number])).toLowerCase() !== header.hash.toLowerCase()) throw new Error('Indexed policy transaction is not canonical.');
       const outputIndex = Number(BigInt(point.index));
       if (!equal(normalizeOutput(transaction.transaction.outputs[outputIndex]), normalizeOutput(live.cell.output)) || transaction.transaction.outputs_data[outputIndex] !== live.cell.data.content) throw new Error('Canonical policy transaction output mismatch.');
-      candidates.push({ pocket: pocketId, role: role.role || 'public', closed: role.closed, capacity: live.cell.output.capacity, summary: role.summary, policyScript: policy, outPoint: point, indexedTip: indexed, cell: live.cell });
-    }
+      return { pocket: pocketId, role: role.role || 'public', closed: role.closed, capacity: live.cell.output.capacity, summary: role.summary, policyScript: policy, outPoint: point, indexedTip: indexed, cell: live.cell };
+    }));
+    candidates.push(...pageCandidates.filter(candidate => candidate !== undefined));
     if (result.objects.length < PAGE_SIZE) { finished = true; break; }
     if (result.last_cursor === '0x' || result.last_cursor === cursor) throw new Error('Pudge indexer cursor did not advance.');
     cursor = result.last_cursor;
@@ -208,15 +277,22 @@ async function discover(publicKey: string | undefined, targetPocket: string | un
   // A single verified Type ID cell is sufficient for a targeted open. A list
   // or empty result requires a complete enumeration of a stable live index.
   if (!targetPocket || candidates.length !== 1 || cursor !== undefined) {
-    const finalIndex = await rpc<{ block_hash: string }>('get_indexer_tip');
-    if (finalIndex?.block_hash !== indexed.block_hash) throw new Error('Pudge indexer changed during discovery.');
+    const finalIndex = await rpc<{ block_hash: string; block_number: string }>('get_indexer_tip');
+    if (finalIndex?.block_hash !== indexed.block_hash) {
+      // A single page is read atomically within the original height bound.
+      if (cursor !== undefined || !finalIndex?.block_number || !/^0x[0-9a-f]{64}$/i.test(finalIndex.block_hash) ||
+          BigInt(finalIndex.block_number) <= indexerHeight ||
+          await rpc<string>('get_block_hash', [finalIndex.block_number]) !== finalIndex.block_hash) {
+        throw new Error('Pudge indexer changed during discovery.');
+      }
+    }
   }
   const finalTips = await Promise.all([rpc<string>('get_block_hash', [indexed.block_number]), rpc<string>('get_block_hash', [tip.number])]);
   if (finalTips[0].toLowerCase() !== indexed.block_hash.toLowerCase() || finalTips[1].toLowerCase() !== tip.hash.toLowerCase()) throw new Error('Pudge chain changed during discovery.');
-  for (const candidate of candidates) {
+  await Promise.all(candidates.map(async candidate => {
     const live = await rpc<any>('get_live_cell', [candidate.outPoint, true]);
     if (live?.status !== 'live' || live.cell.data?.content !== candidate.cell.data.content || !equal(normalizeOutput(live.cell.output), normalizeOutput(candidate.cell.output))) throw new Error('Pocket changed during discovery.');
-  }
+  }));
   if (rpc === httpRpc) {
     for (const candidate of candidates) {
       if (policyScripts.size >= 128) policyScripts.delete(policyScripts.keys().next().value!);

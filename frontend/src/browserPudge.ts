@@ -15,9 +15,12 @@ const client = new c.ClientPublicTestnet({ url: publicDiscoveryNetwork.rpc, fall
 const standard = '0x9bd7e06f3ecf4be0f2fcd2188b23f1b9fcc88e5d4b65a8637b17723bbda3cce8';
 const fundCode = '0x5123908965c711b0ffd8aec642f1ede329649bda1ebdca6bd24124d3796f768a';
 const policyLock = '0x3b521cc4b552f109d092d8cc468a8048acb53c5952dbe769d2b2f9cf6e47f7f1';
+const signerGenesisHash = '0x8f8c79eb6671709633fe6a46de93c0fedc9c1b8a6527a18d3983879542635c9f';
 const key = (pocket: string) => 'quotacell.browser.v1:' + deployment.genesis + ':' + pocket;
 const hex = (value: bigint | number) => '0x' + value.toString(16);
 type Point = { tx_hash: string; index: string };
+const reservedDependency = (point: Point) => deployment.allDeps.some(({ outPoint }) =>
+  outPoint.txHash.toLowerCase() === point.tx_hash.toLowerCase() && BigInt(outPoint.index) === BigInt(point.index));
 type Payment = { id: string; publicKey: string; role: 'alice' | 'ben'; amount: string; recipient: string };
 export const creationScope = 'creation';
 export const actorCreationScope = (actor: string) => creationScope + ':' + actor.toLowerCase();
@@ -45,8 +48,18 @@ const locked = <T>(pocket: string, action: () => Promise<T>) => navigator.locks.
 const reservesInputs = (entry: Entry) => entry.state === 'signed' || entry.state === 'uncertain';
 const depositCanOverlap = (entry: Entry) => !entry.operation || ['pay', 'admin', 'revoke'].includes(entry.operation);
 
+function checkCreationDraft(journal: Entry[], request?: OwnerRequest) {
+  if (request?.operation !== 'genesis' || !request.draftId) return;
+  requireCondition(!journal.some(entry => entry.state === 'committed' && entry.ownerRequest?.draftId === request.draftId),
+    'This draft already has a confirmed creation transaction');
+}
+
 function checkReservations(journal: Entry[], entry: Entry) {
+  if (entry.operation === 'genesis') checkCreationDraft(creationEntries(entry.payment.publicKey), entry.ownerRequest);
   const inputs = c.Transaction.fromBytes(entry.prepared.transaction).inputs;
+  requireCondition(!inputs.some(({ previousOutput }) => reservedDependency({
+    tx_hash: previousOutput.txHash, index: hex(previousOutput.index),
+  })), 'Transaction input is a reserved deployment dependency');
   for (const other of journal.filter(item => item !== entry && reservesInputs(item))) {
     requireCondition(entry.operation === 'deposit' && depositCanOverlap(other) ||
       other.operation === 'deposit' && depositCanOverlap(entry), 'An earlier outcome is uncertain');
@@ -60,29 +73,68 @@ function requireCondition(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message);
 }
 
-async function canonical(point: Point) {
-  const tx = await httpRpc<any>('get_transaction', [point.tx_hash], 'safety');
-  const header = tx?.tx_status?.status === 'committed' && await httpRpc<any>('get_header', [tx.tx_status.block_hash]);
-  requireCondition(header && header.hash === tx.tx_status.block_hash && await httpRpc('get_block_hash', [header.number]) === header.hash, 'Input transaction is not canonical.');
-  requireCondition(tx.transaction && rpcFormat.transactionTo(tx.transaction).hash() === point.tx_hash, 'Canonical transaction hash mismatch');
-  return { transaction: tx.transaction, anchor: { height: String(header.number), hash: String(header.hash) } };
+let signerGenesis: Promise<c.Transaction> | undefined;
+
+function loadSignerGenesis() {
+  // The immutable Pudge genesis transaction contains the large secp256k1 data cell.
+  // Fetch its bytes with the app and use RPC for fresh commitment and liveness checks.
+  signerGenesis ??= fetch((import.meta.env?.BASE_URL || '/') + 'pudge-k-genesis-8f8c79e.bin', {
+    signal: AbortSignal.timeout(15_000),
+  }).then(async response => {
+    requireCondition(response.ok, 'Could not load the Pudge signer dependency');
+    const transaction = c.Transaction.fromBytes(new Uint8Array(await response.arrayBuffer()));
+    requireCondition(transaction.hash() === signerGenesisHash, 'Pudge signer dependency transaction hash mismatch');
+    return transaction;
+  }).catch(error => {
+    signerGenesis = undefined;
+    throw error;
+  });
+  return signerGenesis;
 }
 
-async function live(point: Point) {
-  const [result, { transaction: tx, anchor }] = await Promise.all([httpRpc<any>('get_live_cell', [point, true]), canonical(point)]);
+async function canonical(point: Point, useStatusHeight = false) {
+  const pinnedSigner = useStatusHeight && point.tx_hash === signerGenesisHash;
+  const [tx, pinnedTransaction] = await Promise.all([
+    httpRpc<any>('get_transaction', pinnedSigner ? [point.tx_hash, '0x1'] : [point.tx_hash], 'safety'),
+    pinnedSigner ? loadSignerGenesis() : undefined,
+  ]);
+  const status = tx?.tx_status;
+  requireCondition(status?.status === 'committed' && /^0x[0-9a-f]{64}$/i.test(status.block_hash), 'Input transaction is not canonical.');
+  let height = useStatusHeight && /^0x[0-9a-f]+$/i.test(status.block_number) ? status.block_number as string : undefined;
+  if (!height) {
+    const header = await httpRpc<{ hash: string; number: string } | null>('get_header', [status.block_hash], 'safety');
+    requireCondition(header?.hash === status.block_hash && header?.number, 'Input transaction is not canonical.');
+    height = header.number;
+  }
+  requireCondition(await httpRpc('get_block_hash', [height], 'safety') === status.block_hash, 'Input transaction is not canonical.');
+  if (pinnedTransaction) {
+    requireCondition(height === '0x0' && status.block_hash === deployment.genesis, 'Pudge signer dependency is not in genesis');
+    return { transaction: rpcFormat.transactionFrom(pinnedTransaction), anchor: { height, hash: String(status.block_hash) } };
+  }
+  requireCondition(tx.transaction && rpcFormat.transactionTo(tx.transaction).hash() === point.tx_hash, 'Canonical transaction hash mismatch');
+  return { transaction: tx.transaction, anchor: { height, hash: String(status.block_hash) } };
+}
+
+async function live(point: Point, withData = true) {
+  const [result, { transaction: tx, anchor }] = await Promise.all([
+    httpRpc<any>('get_live_cell', [point, withData], 'safety'), canonical(point, !withData),
+  ]);
   const index = Number(BigInt(point.index));
   requireCondition(result?.status === 'live', 'Input is stale');
   const output = rpcFormat.cellOutputTo(result.cell.output);
+  const content = tx.outputs_data[index];
   requireCondition(JSON.stringify(rpcFormat.cellOutputFrom(output)) === JSON.stringify(rpcFormat.cellOutputFrom(rpcFormat.cellOutputTo(tx.outputs[index]))) &&
-    result.cell.data.content === tx.outputs_data[index], 'Canonical input mismatch');
-  return { ...result, anchor, outPoint: { txHash: point.tx_hash, index } } as Parameters<typeof buildPayment>[0]['policy'] & { anchor: Omit<Dependency, 'point'> };
+    typeof content === 'string' && (withData ? result.cell.data?.content === content : !result.block_hash || result.block_hash === anchor.hash), 'Canonical input mismatch');
+  // A verified transaction hash binds the code bytes to the same live outpoint.
+  const cell = withData ? result.cell : { ...result.cell, data: { content } };
+  return { ...result, cell, anchor, outPoint: { txHash: point.tx_hash, index } } as Parameters<typeof buildPayment>[0]['policy'] & { anchor: Omit<Dependency, 'point'> };
 }
 
 type Dependency = { point: Point; height: string; hash: string };
 let verifiedDependencies: Promise<Dependency[]> | undefined;
 
 async function verifyDependencies() {
-  requireCondition(await httpRpc('get_block_hash', ['0x0']) === deployment.genesis, 'Wrong Pudge genesis');
+  requireCondition(await httpRpc('get_block_hash', ['0x0'], 'safety') === deployment.genesis, 'Wrong Pudge genesis');
   const existing = verifiedDependencies;
   if (!existing) {
     verifiedDependencies = loadDependencies().catch(error => { verifiedDependencies = undefined; throw error; });
@@ -93,7 +145,7 @@ async function verifyDependencies() {
   try {
     await Promise.all(dependencies.map(async ({ point, height, hash }) => {
       const [cell, canonicalHash] = await Promise.all([
-        httpRpc<{ status: string }>('get_live_cell', [point, false]), httpRpc('get_block_hash', [height]),
+        httpRpc<{ status: string }>('get_live_cell', [point, false], 'safety'), httpRpc('get_block_hash', [height], 'safety'),
       ]);
       requireCondition(cell?.status === 'live' && canonicalHash === hash, 'Contract dependency changed');
     }));
@@ -105,7 +157,7 @@ async function verifyDependencies() {
 
 async function loadDependencies() {
   const points = deployment.allDeps.map(({ outPoint }) => ({ tx_hash: outPoint.txHash, index: hex(outPoint.index) }));
-  const [group, a, f, q] = await Promise.all(points.map(live));
+  const [group, a, f, q] = await Promise.all(points.map(point => live(point, false)));
   for (const [cell, hash] of [[a, policyLock], [f, fundCode], [q, deployment.verification.qDataHash]] as const) {
     requireCondition(c.hashCkb(cell.cell.data.content) === hash, 'Wrong Pudge contract dependency');
   }
@@ -115,20 +167,21 @@ async function loadDependencies() {
   const memberPoints = [4, 40].map(offset => ({
     tx_hash: c.hexFrom(members.subarray(offset, offset + 32)), index: hex(view.getUint32(offset + 32, true)),
   }));
-  const [data, code] = await Promise.all(memberPoints.map(live));
+  const [data, code] = await Promise.all(memberPoints.map(point => live(point, false)));
   requireCondition(c.hashCkb(data.cell.data.content) === '0x9799bee251b975b82c45a02154ce28cec89c5853ecc14d12b7b8cccfc19e0af4' &&
     c.hashCkb(code.cell.data.content) === '0x709f3fda12f561cfacf92273c57a98fede188a3f1a59b1f888d113f9cce08649' &&
     code.cell.output.type && rpcFormat.scriptTo(code.cell.output.type as Parameters<typeof rpcFormat.scriptTo>[0]).hash() === standard, 'Wrong Pudge signer dependencies');
   return [group, a, f, q, data, code].map((cell, index) => ({ ...cell.anchor, point: [...points, ...memberPoints][index] }));
 }
 
-async function plainCells(lock: c.Script, max: number) {
+async function plainCells(lock: c.Script, max: number, purpose: 'financial' | 'safety' = 'financial') {
   const result = await httpRpc<any>('get_cells', [{
     script: rpcFormat.scriptFrom(lock), script_type: 'lock', script_search_mode: 'exact', with_data: true,
     filter: { script_len_range: ['0x0', '0x1'], output_data_len_range: ['0x0', '0x1'] },
-  }, 'desc', hex(max + 1)]);
+  }, 'desc', hex(max + 1)], purpose);
   requireCondition(Array.isArray(result?.objects) && result.objects.length <= max, 'Too many matching inputs');
-  return result.objects as { out_point: Point }[];
+  const cells = result.objects as { out_point: Point; output: { capacity: string; type: unknown }; output_data: string }[];
+  return cells.filter(cell => cell.output.type === null && cell.output_data === '0x' && !reservedDependency(cell.out_point));
 }
 
 async function discoverFunds(pocket: string) {
@@ -305,8 +358,9 @@ export function readPendingCreation(actor: string) {
   return creationEntries(actor).find(entry => entry.state === 'uncertain') || creationEntries(actor).reverse().find(entry => entry.state === 'committed');
 }
 
-export function readBrowserIntent(pocket: string, actor: string) {
-  return (pocket === creationScope ? creationEntries(actor) : entries(pocket)).find(entry => entry.state === 'signed' && entry.payment.publicKey === actor);
+export function readBrowserIntent(pocket: string, actor: string, preparedId?: string) {
+  return (pocket === creationScope ? creationEntries(actor) : entries(pocket)).find(entry => entry.payment.publicKey === actor &&
+    (preparedId ? entry.state === 'prepared' && entry.payment.id === preparedId : entry.state === 'signed'));
 }
 
 async function freshInputs(transaction: c.Transaction) {
@@ -571,6 +625,7 @@ export function prepareBrowserOwner(scope: string, request: OwnerRequest) {
       (scope === actorCreationScope(request.publicKey)) === (request.operation === 'genesis'), 'Invalid owner request');
     const journal = entries(scope);
     const relevant = request.operation === 'genesis' ? creationEntries(request.publicKey) : journal;
+    checkCreationDraft(relevant, request);
     const reservations = relevant.filter(reservesInputs);
     requireCondition(!reservations.length || request.operation === 'deposit' && reservations.every(depositCanOverlap),
       'An earlier outcome is uncertain');
@@ -586,13 +641,24 @@ export function prepareBrowserOwner(scope: string, request: OwnerRequest) {
     const [context, available, statistics] = await Promise.all([
       request.operation === 'deposit' ? discoverPublicPocket(scope).then(policy => ({ policy, funds: undefined })) :
         request.operation === 'genesis' ? undefined : snapshot(scope),
-      plainCells(lock, 64), httpRpc<{ median: string }>('get_fee_rate_statistics', ['0x65']), verifyDependencies(),
+      plainCells(lock, 64, request.operation === 'genesis' ? 'safety' : 'financial'),
+      httpRpc<{ median: string }>('get_fee_rate_statistics', ['0x65']), verifyDependencies(),
     ]);
     const eligible = available.filter(item => !reservedInputs.some(input =>
       input.previousOutput.eq(c.OutPoint.from({ txHash: item.out_point.tx_hash, index: item.out_point.index }))));
-    const ownerCells = await Promise.all(eligible.map(item => live(item.out_point)));
-    const owner = ownerCells.reduce<typeof ownerCells[number] | undefined>((best, cell) =>
-      !best || BigInt(cell.cell.output.capacity) > BigInt(best.cell.output.capacity) ? cell : best, undefined);
+    let owner: Awaited<ReturnType<typeof live>> | undefined;
+    if (request.operation === 'genesis') {
+      const best = eligible.reduce<typeof eligible[number] | undefined>((selected, item) =>
+        !selected || BigInt(item.output.capacity) > BigInt(selected.output.capacity) ? item : selected, undefined);
+      if (best) {
+        owner = await live(best.out_point);
+        requireCondition(BigInt(owner.cell.output.capacity) === BigInt(best.output.capacity), 'Indexed owner cell capacity changed');
+      }
+    } else {
+      const ownerCells = await Promise.all(eligible.map(item => live(item.out_point)));
+      owner = ownerCells.reduce<typeof ownerCells[number] | undefined>((best, cell) =>
+        !best || BigInt(cell.cell.output.capacity) > BigInt(best.cell.output.capacity) ? cell : best, undefined);
+    }
     requireCondition(owner, 'No eligible owner cell');
     const policy = context && await live(context.policy.outPoint);
     const admin = request.operation === 'admin' ? {

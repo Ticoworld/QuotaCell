@@ -240,7 +240,10 @@ async function loadLinkedPocket(url){
  return linked;
 }
 async function selectedFee(){if(networkMode==='isolated')return 2000n;const f=await rpc('get_fee_rate_statistics',['0x65']);assert(f?.median,'Fee statistics unavailable');const fee=BigInt(f.median)*8n;assert(fee>0n&&fee<=1000000n,'Current fee exceeds policy bound');return fee;}
+const reservedDependency=point=>environment.allDeps.some(({outPoint})=>
+ outPoint.txHash.toLowerCase()===point.txHash.toLowerCase()&&BigInt(outPoint.index)===BigInt(point.index));
 async function transactionFee(tx,verifiedCells=[]){
+ assert(!tx.inputs.some(input=>reservedDependency(input.previousOutput)),'Transaction input is a reserved deployment dependency');
  const cells=new Map(verifiedCells.map(cell=>[cell.outPoint.txHash.toLowerCase()+':'+BigInt(cell.outPoint.index),cell]));
  const missing=tx.inputs.map(input=>input.previousOutput).filter(point=>!cells.has(point.txHash.toLowerCase()+':'+BigInt(point.index)));
  const fresh=await Promise.all(missing.map(live));for(const cell of fresh)cells.set(cell.outPoint.txHash.toLowerCase()+':'+BigInt(cell.outPoint.index),cell);
@@ -254,7 +257,7 @@ async function prepareGenesis(body){
   assert(!requests.has(body.id),'Intent already exists');assert(requests.size<128,'Too many outstanding signing requests');
   await verifyEnvironment();
   const found=networkMode==='isolated'?await discoverPlainCells({rpc,lock:lockFor(body.publicKey),includeUnsupported:true}):await discoverIndexedWithRetry({rpc,lock:lockFor(body.publicKey)});
-  const candidate=found.cells.find(x=>BigInt(x.cell.output.capacity)>=66100002000n);assert(candidate,'Owner needs a plain cell covering policy capacity and change');
+  const candidate=found.cells.find(x=>BigInt(x.cell.output.capacity)>=66100002000n&&!reservedDependency({txHash:x.outPoint.tx_hash,index:x.outPoint.index}));assert(candidate,'Owner needs a plain cell covering policy capacity and change');
   const ownerInput=await live({txHash:candidate.outPoint.tx_hash,index:Number(BigInt(candidate.outPoint.index))});
   const built=buildGenesis({ownerPublicKey:body.publicKey,delegates:body.delegates,sharedLimit:body.sharedLimit,ownerInput,deps:environment.allDeps,fee:await selectedFee()});
   const tx=built.transaction,client=new c.ClientPublicTestnet({url:runtime.url,fallbacks:[]}),info=await tx.getSignHashInfo(lockFor(body.publicKey),client);

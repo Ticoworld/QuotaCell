@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {ownerLock,K_DEP,Q_HASH} from './wo15e_acceptance_builder.mjs';
+import {ownerLock,deploymentCustody,K_DEP,Q_HASH} from './wo15e_acceptance_builder.mjs';
 import {PUDGE_GENESIS} from './pocket_network.mjs';
 const upstream='0xb4f171c9c9caf7401f54a8e56225ae21d95032150a87a4678eac3f66a3137b93',sha='f636bb5a9ddb7db41c73ab263a5b5483acae2e36c53afca2257a1cbc95d83997';
 async function inspect(rpc,hash,owner){
@@ -17,9 +17,9 @@ async function inspect(rpc,hash,owner){
  return {blockHash:header.hash,blockNumber:header.number,cell};
 }
 /** A second endpoint is required. No signed transaction is read or written. */
-export async function writeVerifiedDeploymentManifest({rpc,independentRpc,hash,ownerPublicKey,directory}){
+export async function writeVerifiedDeploymentManifest({rpc,independentRpc,hash,ownerPublicKey,custodyLock,directory}){
  assert(typeof rpc==='function'&&typeof independentRpc==='function'&&rpc!==independentRpc,'Independent RPC required');assert.match(hash||'',/^0x[0-9a-f]{64}$/i,'Invalid deployment hash');assert(typeof directory==='string'&&path.isAbsolute(directory),'Absolute manifest directory required');
- const owner=ownerLock(ownerPublicKey),[primary,independent]=await Promise.all([inspect(rpc,hash,owner),inspect(independentRpc,hash,owner)]);
+ const owner=deploymentCustody(custodyLock,ownerLock(ownerPublicKey)),[primary,independent]=await Promise.all([inspect(rpc,hash,owner),inspect(independentRpc,hash,owner)]);
  assert.equal(primary.blockHash,independent.blockHash,'RPCs disagree on deployment block');assert.equal(primary.blockNumber,independent.blockNumber,'RPCs disagree on block height');assert.deepEqual(primary.cell,independent.cell,'RPCs disagree on live code Cell');
  // Recheck after both reads so a stale, spent or reorganized Cell never produces a manifest.
  for(const source of [rpc,independentRpc]){assert.equal(await source('get_block_hash',[primary.blockNumber]),primary.blockHash,'Deployment reorganized');const x=await source('get_live_cell',[{tx_hash:hash,index:'0x0'},true]);assert.equal(x.status,'live','Q Cell became stale');assert.deepEqual(x.cell,primary.cell,'Q Cell changed during verification');}
