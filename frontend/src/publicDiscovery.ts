@@ -33,7 +33,7 @@ function bytesFromHex(value: string) {
 }
 function validPublicKey(value: Uint8Array) {
   if (value.length !== 33 || (value[0] !== 2 && value[0] !== 3)) throw new Error('Invalid compressed public key in Pocket state.');
-  secp256k1.Point.fromBytes(value);
+  try { secp256k1.Point.fromBytes(value); } catch { throw new Error('Invalid compressed public key in Pocket state.'); }
   return `0x${Array.from(value, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
 }
 function argsFor(publicKey: string) { return c.hashCkb(c.bytesFrom(publicKey)).slice(0, 42); }
@@ -252,7 +252,16 @@ async function discover(publicKey: string | undefined, targetPocket: string | un
       const indexedPolicy = item.output.type as Script;
       const pocketId = parseScript(indexedPolicy).hash().toLowerCase();
       if (targetPocket && pocketId !== targetPocket) return;
-      const indexedRole = candidateRole({ output: item.output, data: { content: item.output_data } }, publicKey);
+      let indexedRole: ReturnType<typeof candidateRole>;
+      try {
+        indexedRole = candidateRole({ output: item.output, data: { content: item.output_data } }, publicKey);
+      } catch (error) {
+        // Anyone can create a Pocket the contract accepts but this app cannot use, such as
+        // one naming an impossible delegate key. It must not hide everyone else's Pockets.
+        if (targetPocket) throw error;
+        console.warn(`Skipped unreadable Pocket ${pocketId}:`, error);
+        return;
+      }
       if (!targetPocket && !indexedRole.role) return;
       const [live, transaction] = await Promise.all([
         rpc<any>('get_live_cell', [point, true]),

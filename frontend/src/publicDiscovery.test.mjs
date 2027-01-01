@@ -65,6 +65,28 @@ assert.equal(activeResult.closed, false);
 assert.equal(activeResult.role, 'public');
 assert.equal(activeResult.summary.sharedLimit, '12200000000');
 assert.equal(activeResult.summary.delegates.length, 2);
+// A stranger's Pocket with an impossible delegate key must not hide anyone else's Pockets.
+{
+  const badState = Buffer.from(state); badState.fill(0, 158, 191); badState[158] = 2; badState[190] = 5;
+  const badType = { ...activeType, args: `0x${'77'.repeat(32)}` }, badOutput = { ...activeOutput, type: badType };
+  const badData = `0x${badState.toString('hex')}`, badId = c.Script.from({ codeHash: badType.code_hash, hashType: badType.hash_type, args: badType.args }).hash();
+  const good = { out_point: activePoint, block_number: tip.number, output: activeOutput, output_data: activeData };
+  const bad = { out_point: { tx_hash: `0x${'78'.repeat(32)}`, index: '0x0' }, block_number: tip.number, output: badOutput, output_data: badData };
+  const mixed = objects => async (method, params) => method === 'get_cells' ? { objects, last_cursor: '0x' } : activeRpc(method, params);
+  const originalWarn = console.warn; let warnings = 0; console.warn = () => { warnings++; };
+  try {
+    for (const objects of [[bad, good], [good, bad], [bad, good, { ...bad, out_point: { tx_hash: `0x${'79'.repeat(32)}`, index: '0x0' }, output_data: '0x00' }]]) {
+      for (const key of [ownerKey, delegateOne, delegateTwo]) {
+        assert.deepEqual((await discoverPublicPockets(key, mixed(objects))).map(item => item.pocket), [activePocketId]);
+      }
+    }
+    assert.equal(warnings, 12);
+    assert.equal((await discoverPublicPocket(activePocketId, mixed([bad, good]))).pocket, activePocketId);
+  } finally { console.warn = originalWarn; }
+  // Opening the bad Pocket itself is still refused, and a faulty index still stops the search.
+  await assert.rejects(discoverPublicPocket(badId, mixed([bad, good])), /Invalid compressed public key in Pocket state/);
+  await assert.rejects(discoverPublicPockets(ownerKey, mixed([good, good])), /Duplicate indexer outpoint/);
+}
 await assert.rejects(discoverPublicPockets(publicKey, async (method) => method === 'get_consensus' ? { id: 'ckb_dev' } : null), /not the verified Pudge testnet/);
 await assert.rejects(discoverPublicPockets(publicKey, rpcFor({ tip: { number: '0x100', hash: tip.hash }, indexed: { block_number: '0x1', block_hash: tip.hash } })), /too far behind/);
 await assert.rejects(discoverPublicPockets(publicKey, rpcFor({ canonical: false })), /not canonical/);
