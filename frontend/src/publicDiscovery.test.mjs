@@ -1,8 +1,7 @@
-import { JsonRpcTransformers } from '@ckb-ccc/core/advanced';
 import assert from 'node:assert/strict';
 import { createECDH } from 'node:crypto';
 import * as c from '@ckb-ccc/core';
-import { discoverPublicPocket, discoverPublicPockets, publicDiscoveryNetwork } from './publicDiscovery.ts';
+import { discoverPublicPocket, discoverPublicPockets, httpRpc, publicDiscoveryNetwork } from './publicDiscovery.ts';
 
 const publicKey = '0x0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798';
 const tip = { number: '0x10', hash: `0x${'11'.repeat(32)}` };
@@ -19,6 +18,18 @@ function rpcFor(overrides = {}) {
 }
 
 assert.deepEqual(await discoverPublicPockets(publicKey, rpcFor()), []);
+const advancedHash = `0x${'66'.repeat(32)}`;
+let indexerReads = 0;
+assert.deepEqual(await discoverPublicPockets(publicKey, async (method, params) => {
+  if (method === 'get_indexer_tip' && ++indexerReads === 2) return { block_number: '0x11', block_hash: advancedHash };
+  if (method === 'get_block_hash' && params[0] === '0x11') return advancedHash;
+  return rpcFor()(method, params);
+}), []);
+indexerReads = 0;
+await assert.rejects(discoverPublicPockets(publicKey, async (method, params) => {
+  if (method === 'get_indexer_tip' && ++indexerReads === 2) return { block_number: '0x11', block_hash: advancedHash };
+  return rpcFor()(method, params);
+}), /indexer changed/);
 await assert.rejects(discoverPublicPocket('bad-id', rpcFor()), /Invalid Pocket ID/);
 await assert.rejects(discoverPublicPocket(`0x${'33'.repeat(32)}`, rpcFor()), /Pocket was not found/);
 await assert.rejects(discoverPublicPocket(`0x${'33'.repeat(32)}`, async () => { throw new Error('RPC offline'); }), /RPC offline/);
@@ -36,9 +47,7 @@ for (const [index, publicKey, recipient] of [[0, delegateOne, recipientOne], [1,
 }
 const activeType = { code_hash: '0xd03e5921d5499f74ee734d48e51915a0b996840de1bcfc6a6703007ad810714e', hash_type: 'data2', args: `0x${'44'.repeat(32)}` };
 const activeOutput = { capacity: '0x8bb2c97000', lock: { code_hash: '0x3b521cc4b552f109d092d8cc468a8048acb53c5952dbe769d2b2f9cf6e47f7f1', hash_type: 'data1', args: '0x' }, type: activeType };
-const activeData = `0x${state.toString('hex')}`;
-const transaction = { version: '0x0', cell_deps: [], header_deps: [], inputs: [], outputs: [activeOutput], outputs_data: [activeData], witnesses: [] };
-const activePoint = { tx_hash: JsonRpcTransformers.transactionTo(transaction).hash(), index: '0x0' };
+const activePoint = { tx_hash: `0x${'55'.repeat(32)}`, index: '0x0' }, activeData = `0x${state.toString('hex')}`;
 const activePocketId = c.Script.from({ codeHash: activeType.code_hash, hashType: activeType.hash_type, args: activeType.args }).hash();
 const activeRpc = async (method, params = []) => {
   if (method === 'get_consensus') return { id: 'ckb_testnet' };
@@ -47,7 +56,7 @@ const activeRpc = async (method, params = []) => {
   if (method === 'get_indexer_tip') return indexed;
   if (method === 'get_cells') return { objects: [{ out_point: activePoint, block_number: tip.number, output: activeOutput, output_data: activeData }], last_cursor: '0x' };
   if (method === 'get_live_cell') return { status: 'live', cell: { output: activeOutput, data: { content: activeData } } };
-  if (method === 'get_transaction') return { tx_status: { status: 'committed', block_hash: tip.hash }, transaction };
+  if (method === 'get_transaction') return { tx_status: { status: 'committed', block_hash: tip.hash }, transaction: { outputs: [activeOutput], outputs_data: [activeData] } };
   if (method === 'get_header') return tip;
   throw new Error(`Unexpected RPC method ${method}`);
 };
@@ -56,100 +65,93 @@ assert.equal(activeResult.closed, false);
 assert.equal(activeResult.role, 'public');
 assert.equal(activeResult.summary.sharedLimit, '12200000000');
 assert.equal(activeResult.summary.delegates.length, 2);
-
-const advancedIndex = { block_number: '0x11', block_hash: `0x${'66'.repeat(32)}` };
-let indexReads = 0;
-const advancingRpc = async (method, params = []) => {
-  if (method === 'get_indexer_tip') return ++indexReads === 1 ? indexed : advancedIndex;
-  if (method === 'get_block_hash' && params[0] === advancedIndex.block_number) return advancedIndex.block_hash;
-  return activeRpc(method, params);
-};
-const advancedList = await discoverPublicPockets(ownerKey, advancingRpc);
-assert.deepEqual(advancedList.map((item) => item.pocket), [activePocketId]);
-assert.equal(advancedList[0].role, 'owner');
-assert.equal(advancedList[0].indexedTip.block_number, indexed.block_number);
-
-let regressReads = 0;
-const regressingRpc = async (method, params = []) => {
-  if (method === 'get_indexer_tip') return ++regressReads === 1 ? indexed : { block_number: '0xf', block_hash: tip.hash };
-  return activeRpc(method, params);
-};
-await assert.rejects(discoverPublicPockets(ownerKey, regressingRpc), /indexer regressed/);
-let forkReads = 0;
-const noncanonicalAdvanceRpc = async (method, params = []) => {
-  if (method === 'get_indexer_tip') return ++forkReads === 1 ? indexed : advancedIndex;
-  return activeRpc(method, params);
-};
-await assert.rejects(discoverPublicPockets(ownerKey, noncanonicalAdvanceRpc), /not canonical after discovery/);
-
-const originalFetch = globalThis.fetch;
-let fallbackRequests = 0;
-try {
-  globalThis.fetch = async (url, options) => {
-    if (String(url).includes('testnet.ckb.dev')) return new Response(null, { status: 503 });
-    assert.equal(String(url), 'https://testnet.ckbapp.dev/');
-    fallbackRequests++;
-    const request = JSON.parse(options.body);
-    const result = await activeRpc(request.method, request.params);
-    return Response.json({ jsonrpc: '2.0', id: request.id, result });
-  };
-  const backupList = await discoverPublicPockets(ownerKey);
-  assert.deepEqual(backupList.map((item) => item.pocket), [activePocketId]);
-  assert.equal(backupList[0].role, 'owner');
-  assert.ok(fallbackRequests > 0);
-} finally {
-  globalThis.fetch = originalFetch;
+// A stranger's Pocket with an impossible delegate key must not hide anyone else's Pockets.
+{
+  const badState = Buffer.from(state); badState.fill(0, 158, 191); badState[158] = 2; badState[190] = 5;
+  const badType = { ...activeType, args: `0x${'77'.repeat(32)}` }, badOutput = { ...activeOutput, type: badType };
+  const badData = `0x${badState.toString('hex')}`, badId = c.Script.from({ codeHash: badType.code_hash, hashType: badType.hash_type, args: badType.args }).hash();
+  const good = { out_point: activePoint, block_number: tip.number, output: activeOutput, output_data: activeData };
+  const bad = { out_point: { tx_hash: `0x${'78'.repeat(32)}`, index: '0x0' }, block_number: tip.number, output: badOutput, output_data: badData };
+  const mixed = objects => async (method, params) => method === 'get_cells' ? { objects, last_cursor: '0x' } : activeRpc(method, params);
+  const originalWarn = console.warn; let warnings = 0; console.warn = () => { warnings++; };
+  try {
+    for (const objects of [[bad, good], [good, bad], [bad, good, { ...bad, out_point: { tx_hash: `0x${'79'.repeat(32)}`, index: '0x0' }, output_data: '0x00' }]]) {
+      for (const key of [ownerKey, delegateOne, delegateTwo]) {
+        assert.deepEqual((await discoverPublicPockets(key, mixed(objects))).map(item => item.pocket), [activePocketId]);
+      }
+    }
+    assert.equal(warnings, 12);
+    assert.equal((await discoverPublicPocket(activePocketId, mixed([bad, good]))).pocket, activePocketId);
+  } finally { console.warn = originalWarn; }
+  // Opening the bad Pocket itself is still refused, and a faulty index still stops the search.
+  await assert.rejects(discoverPublicPocket(badId, mixed([bad, good])), /Invalid compressed public key in Pocket state/);
+  await assert.rejects(discoverPublicPockets(ownerKey, mixed([good, good])), /Duplicate indexer outpoint/);
 }
-
 await assert.rejects(discoverPublicPockets(publicKey, async (method) => method === 'get_consensus' ? { id: 'ckb_dev' } : null), /not the verified Pudge testnet/);
 await assert.rejects(discoverPublicPockets(publicKey, rpcFor({ tip: { number: '0x100', hash: tip.hash }, indexed: { block_number: '0x1', block_hash: tip.hash } })), /too far behind/);
 await assert.rejects(discoverPublicPockets(publicKey, rpcFor({ canonical: false })), /not canonical/);
 await assert.rejects(discoverPublicPockets('0x1234', rpcFor()), /compressed public key/);
-console.log('Hosted discovery validates snapshots, tolerates canonical tip advancement, rejects rollback/forks, and falls back across public RPC providers');
+console.log('Hosted discovery rejects wrong network, stale/noncanonical indexer snapshots, and malformed wallet identities');
 
-await assert.rejects(discoverPublicPocket(activePocketId, async (method, params) => {
-  const result = await activeRpc(method, params);
-  return method === 'get_transaction' ? { ...result, transaction: { ...transaction, version: '0x1' } } : result;
-}), /Policy transaction hash mismatch/);
-await assert.rejects(discoverPublicPocket(activePocketId, async (method, params) => {
-  const result = await activeRpc(method, params);
-  return method === 'get_header' ? { ...result, hash: advancedIndex.block_hash } : result;
-}), /not canonical/);
-
-for (const fault of ['transport', 'timeout', 'abort', 'malformed', 'noncanonical', 'backup-disagrees']) {
-  const controller = new AbortController();
-  const calls = [];
-  try {
-    globalThis.fetch = async (url, options) => {
-      const primary = String(url).includes('testnet.ckb.dev');
-      const { method, params, id } = JSON.parse(options.body);
-      calls.push({ primary, method, params });
-      if (primary && method === 'get_cells') {
-        if (fault === 'abort') {
-          controller.abort();
-          // Simulate a transport which still resolves after cancellation.
-        }
-        if (fault === 'transport' || fault === 'backup-disagrees') return new Response(null, { status: 503 });
-        if (fault === 'timeout') throw new DOMException('Timed out', 'TimeoutError');
-      }
-      let result = await activeRpc(method, params);
-      if (fault === 'malformed' && method === 'get_transaction') result.transaction = { ...transaction, version: '0x1' };
-      if (fault === 'noncanonical' && method === 'get_header') result = { ...result, hash: advancedIndex.block_hash };
-      if (!primary && fault === 'backup-disagrees' && method === 'get_block_hash' && params[0] !== '0x0') result = advancedIndex.block_hash;
-      return Response.json({ jsonrpc: '2.0', id, result });
-    };
-    const read = discoverPublicPocket(activePocketId, undefined, undefined, controller.signal);
-    if (fault === 'transport' || fault === 'timeout') {
-      assert.equal((await read).backup, true, fault);
-      const backupCalls = calls.filter(call => !call.primary);
-      assert.deepEqual(backupCalls[0].params, ['0x0']);
-      assert(backupCalls.some(call => call.method === 'get_transaction'));
-    } else {
-      await assert.rejects(read, fault === 'abort' ? { name: 'AbortError' } : /hash mismatch|not canonical/);
-      assert.equal(calls.some(call => !call.primary), fault === 'backup-disagrees', fault);
-    }
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+const originalFetch = globalThis.fetch;
+const calls = [];
+const primary = publicDiscoveryNetwork.rpc;
+const backup = 'https://testnet.ckbapp.dev/';
+let backupGenesis = 'wrong genesis';
+try {
+  globalThis.fetch = async (url, options) => {
+    const { id, method } = JSON.parse(options.body);
+    calls.push([url, method]);
+    if (url === primary) throw new DOMException('signal timed out', 'TimeoutError');
+    return Response.json({ jsonrpc: '2.0', id, result: method === 'get_block_hash' ? backupGenesis : { median: '0x4e20' } });
+  };
+  await assert.rejects(httpRpc('get_fee_rate_statistics', ['0x65']), /Backup RPC is not the verified Pudge testnet/);
+  assert.deepEqual(calls.splice(0), [[primary, 'get_fee_rate_statistics'], [backup, 'get_block_hash']]);
+  backupGenesis = publicDiscoveryNetwork.genesis;
+  assert.deepEqual(await httpRpc('get_fee_rate_statistics', ['0x65']), { median: '0x4e20' });
+  await assert.rejects(httpRpc('send_transaction', ['fixture']), /signal timed out/);
+  assert.deepEqual(calls, [[primary, 'get_fee_rate_statistics'], [backup, 'get_block_hash'],
+    [backup, 'get_fee_rate_statistics'], [primary, 'send_transaction']]);
+} finally {
+  globalThis.fetch = originalFetch;
 }
-console.log('Scoped discovery verifies backup evidence independently and rejects abandoned reads.');
+
+const originalSetTimeout = globalThis.setTimeout;
+const originalNow = Date.now;
+try {
+  Date.now = () => originalNow() + 61_000;
+  globalThis.setTimeout = (callback, delay, ...args) => originalSetTimeout(callback, delay === 4_500 ? 1 : delay, ...args);
+  calls.length = 0;
+  let preferredCancelled = false;
+  globalThis.fetch = async (url, options) => {
+    const { id, method } = JSON.parse(options.body);
+    calls.push([url, method]);
+    if (url === primary) {
+      if (method === 'get_transaction') return Response.json({ jsonrpc: '2.0', id, error: { message: 'Invalid method parameters' } });
+      return new Promise((_, reject) => options.signal.addEventListener('abort', () => {
+        preferredCancelled = true;
+        reject(options.signal.reason);
+      }, { once: true }));
+    }
+    return Response.json({ jsonrpc: '2.0', id, result: method === 'get_block_hash' ? backupGenesis : { status: 'live' } });
+  };
+  await assert.rejects(httpRpc('get_transaction', [activePoint.tx_hash], 'safety'), /Invalid method parameters/);
+  assert.deepEqual(calls.splice(0), [[primary, 'get_transaction']]);
+  assert.deepEqual(await httpRpc('get_live_cell', [activePoint, true]), { status: 'live' });
+  assert.equal(preferredCancelled, true);
+  assert.deepEqual(calls.splice(0), [[primary, 'get_live_cell'], [backup, 'get_block_hash'], [backup, 'get_live_cell']]);
+
+  globalThis.fetch = async (url, options) => {
+    const { id, method } = JSON.parse(options.body);
+    calls.push([url, method]);
+    if (url === backup) return new Promise((_, reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true }));
+    return Response.json({ jsonrpc: '2.0', id, result: { status: 'live' } });
+  };
+  assert.deepEqual(await httpRpc('get_live_cell', [activePoint, true]), { status: 'live' });
+  assert.deepEqual(await httpRpc('get_live_cell', [activePoint, false]), { status: 'live' });
+  assert.deepEqual(calls, [[backup, 'get_live_cell'], [primary, 'get_live_cell'], [primary, 'get_live_cell']]);
+} finally {
+  globalThis.fetch = originalFetch;
+  globalThis.setTimeout = originalSetTimeout;
+  Date.now = originalNow;
+}

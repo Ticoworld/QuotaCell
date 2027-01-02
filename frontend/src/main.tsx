@@ -1,6 +1,3 @@
-import { PocketEntrance, PocketOpening } from './PocketEntrance';
-import { PublicPolicyRules } from './PublicPolicyRules';
-import brandLogo from '../../assets/brand/quotacell-logo-blue.svg';
 import { PocketIndexSyncError, browserMode, creationScope, isCreationScope, demoPocket, browserHistory, readPendingCreation, requireBrowserPocket, readBrowserIntent, validateBeforeSigning, persistBrowserSignature, cancelBrowserIntent } from './browserPudge';
 import { publicDiscoveryNetwork } from './publicDiscovery';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -24,6 +21,8 @@ import { OperationDialog, type Intent, type Operation } from './OperationDialog'
 import { PocketPicker, pocketNameKey } from './PocketPicker';
 import { createPocketDraft, listPocketDrafts, pocketDraftIndexKey, removePocketDraft } from './drafts';
 import { clearPaymentIntent, paymentRequestFromIntent, readSavedPaymentIntent, type SavedPaymentIntent } from './paymentIntent';
+import { trycoveWallet } from './trycove-wallet';
+import brandLogo from '../../assets/brand/quotacell-logo-blue.svg';
 
 type ActorRole = 'owner' | 'alice' | 'ben' | 'unrecognized';
 type SignedPending = { transaction: string; hash: string };
@@ -53,7 +52,7 @@ function actorRole(identity: WalletIdentity | null, state: PocketState | null): 
 function localizedError(message: string, t: (key: string) => string): string {
   const rules: Array<[RegExp, string]> = [
     [/preparation is taking longer than expected/i, 'preparationStillProcessing'],
-    [/pocket backend|failed to fetch|networkerror|invalid response|empty response|unexpected end of json/i, 'backendUnavailable'],
+    [/pocket backend|failed to fetch|networkerror|invalid response|empty response|unexpected end of json/i, browserMode ? 'pudgeUnavailable' : 'backendUnavailable'],
     [/wallet disconnected|not connected|connect again/i, 'walletDisconnectedError'],
     [/only the UTXO Global|verified UTXO Global/i, 'unsupportedWalletError'],
     [/CKB secp256k1|signing scheme/i, 'signingSchemeError'],
@@ -68,7 +67,7 @@ function localizedError(message: string, t: (key: string) => string): string {
     [/No Pocket is open|already open/i, 'pocketStateError'],
     [/needs a plain cell covering policy capacity/i, 'ownerCellError'],
     [/Pudge transactions are disabled/i, 'readonlyAction'],
-    [/User rejected|rejected.*wallet|canceled/i, 'walletCanceledError'],
+    [/User rejected|rejected.*wallet|rejected in Trycove|canceled/i, 'walletCanceledError'],
     [/Recipient changed|approved recipient/i, 'recipientPolicyError'],
     [/An earlier outcome is uncertain|outcome is uncertain/i, 'unresolvedBody'],
     [/signing request ID was reused|parameters changed|request belongs to another Pocket/i, 'preparationParametersChanged'],
@@ -89,24 +88,20 @@ function localizedConnectionError(error: unknown, t: (key: string) => string): s
 
 function App() {
   const { t, i18n } = useTranslation();
-  const [loadedState, setState] = useState<PocketState | null>(null);
+  const [state, setState] = useState<PocketState | null>(null);
   const verifiedLists = useRef(new Map<string, PocketState>());
   const lastGoodState = useRef<PocketState | null>(null);
   const refreshInFlight = useRef<Promise<PocketState | null> | null>(null);
   const refreshInFlightActor = useRef<string | null>(null);
-  const lastProgressivePocket = useRef<string>();
-  const [fundRead, setFundRead] = useState<{ pocket: string; status: 'verifying' | 'verified' | 'unavailable' | 'canonical'; reason?: string }>();
   const [stateStale, setStateStale] = useState(false);
   const [waitingForIndex, setWaitingForIndex] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [stateActor, setStateActor] = useState<string | null>(null);
   const stateActorRef = useRef<string | null>(null);
   const [identity, setIdentity] = useState<WalletIdentity | null>(null);
-  const readController = useRef<AbortController>();
-  const refreshScope = useRef({ actor: identity?.publicKey.toLowerCase() ?? null, generation: 0 });
+  const refreshScope = useRef({ actor: identity?.publicKey ?? null, generation: 0 });
   useLayoutEffect(() => {
-    refreshScope.current = { actor: identity?.publicKey.toLowerCase() ?? null, generation: refreshScope.current.generation + 1 };
-    return () => readController.current?.abort();
+    refreshScope.current = { actor: identity?.publicKey ?? null, generation: refreshScope.current.generation + 1 };
   }, [identity?.publicKey]);
 
   const [identityError, setIdentityError] = useState('');
@@ -114,6 +109,7 @@ function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [intent, setIntent] = useState<Intent | null>(null);
   const [resumePayment, setResumePayment] = useState<SavedPaymentIntent | null>(() => readSavedPaymentIntent());
+  const resumedTrycovePayment = useRef(false);
   const [prepared, setPrepared] = useState<PreparedTransaction | null>(null);
   const [working, setWorking] = useState(false);
   const [operationError, setOperationError] = useState('');
@@ -125,13 +121,11 @@ function App() {
   const [showCreation, setShowCreation] = useState(false);
   const [showPocketList, setShowPocketList] = useState(false);
   const [selectedPocketId, setSelectedPocketId] = useState(() => new URLSearchParams(window.location.search).get('pocket') || '');
-  const state = stateActor === (identity?.publicKey.toLowerCase() ?? null) &&
-    (!browserMode || (loadedState?.pocket?.toLowerCase() ?? '') === selectedPocketId.toLowerCase())
-    ? loadedState : null;
   const [selectedPocketLoading, setSelectedPocketLoading] = useState(false);
   const [selectedPocketError, setSelectedPocketError] = useState(false);
   const [activeDraftId, setActiveDraftId] = useState('');
   const [activeDraftOwner, setActiveDraftOwner] = useState('');
+  const [activeDraftGenesis, setActiveDraftGenesis] = useState('');
   const [draftVersion, setDraftVersion] = useState(0);
   const [pocketChoices, setPocketChoices] = useState<NonNullable<PocketState['discovery']>>([]);
   const [pocketListLoading, setPocketListLoading] = useState(false);
@@ -145,7 +139,7 @@ function App() {
   const [retryDialogOpen, setRetryDialogOpen] = useState(false);
 
   const refresh = useCallback(async (quiet = false) => {
-    const actor = identity?.publicKey.toLowerCase() ?? null;
+    const actor = identity?.publicKey ?? null;
     const route = location.search;
     const scope = refreshScope.current;
     const current = () => refreshScope.current === scope && scope.actor === actor && location.search === route;
@@ -153,42 +147,15 @@ function App() {
     const refreshKey = JSON.stringify([scope.generation, actor, route]);
     if (refreshInFlightActor.current === refreshKey && refreshInFlight.current) return refreshInFlight.current;
     if (!quiet) setRefreshing(true);
-    readController.current?.abort();
-    const controller = new AbortController();
-    readController.current = controller;
-    const routePocket = new URLSearchParams(route).get('pocket')?.toLowerCase();
-    const matchingLastGood = () => routePocket && stateActorRef.current === actor &&
-      lastGoodState.current?.pocket?.toLowerCase() === routePocket ? lastGoodState.current : null;
-    if (browserMode && routePocket) setFundRead({ pocket: routePocket, status: 'verifying' });
     const task = (async (): Promise<PocketState | null> => {
       try {
         let next: PocketState;
-        lastProgressivePocket.current = undefined;
-        let publishedPolicy = false;
-        const publishPolicy = browserMode && routePocket ? (policy: PocketState) => {
-          if (!current()) return;
-          publishedPolicy = true;
-          lastProgressivePocket.current = routePocket;
-          const previous = matchingLastGood();
-          setStateActor(actor);
-          setState({ ...policy, fundShannons: previous?.fundShannons, fundTip: previous?.fundTip, fundCellCount: previous?.fundCellCount });
-          setFundRead({ pocket: routePocket, status: 'verifying' });
-          setSelectedPocketLoading(false);
-          setSelectedPocketError(false);
-          setLoadError('');
-        } : undefined;
+        const routePocket = new URLSearchParams(window.location.search).get('pocket')?.toLowerCase();
         for (let attempt = 0; ; attempt++) {
           if (!current()) return null;
           try {
-            next = await getPocketState(actor ?? undefined, publishPolicy, controller.signal);
+            next = await getPocketState(actor ?? undefined);
           } catch (cause) {
-            if (publishedPolicy && routePocket && current()) {
-              const reason = cause instanceof Error ? cause.message : String(cause);
-              const conflict = /canonical|synchronization|policy changed/i.test(reason);
-              if (conflict) setStateStale(true);
-              setFundRead({ pocket: routePocket, status: conflict ? 'canonical' : 'unavailable', reason });
-              return null;
-            }
             if (attempt >= 2 || (!browserMode && (!(cause instanceof ApiError) || !cause.retryable || cause.timedOut))) throw cause;
             await new Promise((resolve) => window.setTimeout(resolve, 700 * (attempt + 1)));
             continue;
@@ -206,15 +173,14 @@ function App() {
           return null;
         }
         const selectionMatches = !actor || !routePocket || (!next.empty && !next.connectRequired && next.pocket?.toLowerCase() === routePocket);
-        if (!selectionMatches && matchingLastGood()) {
+        if (!selectionMatches && lastGoodState.current?.pocket?.toLowerCase() === routePocket && stateActorRef.current === actor?.toLowerCase()) {
           setStateStale(true);
           return null;
         }
         if (actor && next.discovery) verifiedLists.current.set(actor.toLowerCase(), next);
-        if (routePocket && next.fundTip) setFundRead({ pocket: routePocket, status: 'verified' });
         lastGoodState.current = next;
         setState(next);
-        stateActorRef.current = actor;
+        stateActorRef.current = actor?.toLowerCase() ?? null;
         setStateActor(stateActorRef.current);
         setStateStale(false);
         setWaitingForIndex(false);
@@ -225,13 +191,15 @@ function App() {
         setWaitingForIndex(cause instanceof PocketIndexSyncError);
         const message = cause instanceof Error ? cause.message : String(cause);
         setLoadError(message);
-        if (matchingLastGood()) {
-          setStateStale(true);
-          if (browserMode && routePocket) setFundRead({ pocket: routePocket, status: 'unavailable', reason: message });
-        } else {
+        if (actor && stateActorRef.current !== actor.toLowerCase()) {
           setState(null);
-          setStateStale(false);
-        }
+          stateActorRef.current = null;
+          setStateActor(null);
+          setLoadError(message);
+        } else if (lastGoodState.current && stateActorRef.current === (actor?.toLowerCase() ?? null) &&
+          (lastGoodState.current.pocket?.toLowerCase() ?? null) ===
+            (new URLSearchParams(route).get('pocket')?.toLowerCase() ?? null)) setStateStale(true);
+        else { setState(null); setLoadError(message); }
         return null;
       } finally {
         if (refreshInFlightActor.current === refreshKey) {
@@ -251,13 +219,13 @@ function App() {
     let timer: number;
     let failures = 0;
     const update = async (quiet: boolean) => {
-      const result = quiet && document.visibilityState === 'hidden' ? null : await refresh(quiet);
+      const result = await refresh(quiet);
       if (!active) return;
-      failures = result || document.visibilityState === 'hidden' ? 0 : failures + 1;
+      failures = result ? 0 : failures + 1;
       const delay = failures && browserMode
         ? Math.min(2000 * 2 ** Math.min(failures - 1, 4), 30000) + Math.random() * 500
         : 60000;
-      timer = window.setTimeout(() => void update(true), lastProgressivePocket.current ? 60000 : delay);
+      timer = window.setTimeout(() => void update(true), delay);
     };
     void update(false);
     return () => { active = false; window.clearTimeout(timer); };
@@ -284,7 +252,6 @@ function App() {
       const result = await refresh();
       const routePocket = new URLSearchParams(window.location.search).get('pocket');
       if (!current() || routePocket?.toLowerCase() !== pocket.toLowerCase()) return;
-      if (!result && browserMode && lastProgressivePocket.current === pocket) return;
       if (!result || result.connectRequired || result.pocket?.toLowerCase() !== pocket.toLowerCase()) {
         const hasLastGood = stateActorRef.current === (identity?.publicKey.toLowerCase() ?? null) && lastGoodState.current?.pocket?.toLowerCase() === pocket.toLowerCase();
         setStateStale(hasLastGood);
@@ -416,9 +383,12 @@ function App() {
   }, [pendingPeople, state?.pocket, state?.genesis, state?.empty]);
 
   const role = useMemo(() => actorRole(identity, state), [identity, state]);
-  const draftIndexKey = identity && state?.genesis ? pocketDraftIndexKey(state.genesis, identity.publicKey) : '';
+  const draftGenesis = state?.genesis || (browserMode ? publicDiscoveryNetwork.genesis : '');
+  const draftIndexKey = identity && draftGenesis ? pocketDraftIndexKey(draftGenesis, identity.publicKey) : '';
   const savedDrafts = useMemo(() => draftIndexKey ? listPocketDrafts(draftIndexKey) : [], [draftIndexKey, draftVersion]);
-  const activeDraftKey = draftIndexKey && activeDraftId ? `${draftIndexKey}:draft:${activeDraftId}` : '';
+  const activeDraftIndexKey = activeDraftGenesis && activeDraftOwner && identity?.publicKey.toLowerCase() === activeDraftOwner
+    ? pocketDraftIndexKey(activeDraftGenesis, activeDraftOwner) : '';
+  const activeDraftKey = activeDraftIndexKey && activeDraftId ? `${activeDraftIndexKey}:draft:${activeDraftId}` : '';
   const delegates = state?.delegates || [];
   const activeDelegate = role === 'alice' || role === 'ben' ? delegates.find((delegate) => delegate.role === role) : undefined;
   const funds = BigInt(state?.fundShannons || 0);
@@ -436,22 +406,20 @@ function App() {
   useEffect(() => {
     if (!browserMode || !state || !historyPocket || !historyPolicy) return;
     let active = true;
-    const controller = new AbortController();
-    let attempts = 0;
     let retry: ReturnType<typeof setTimeout>;
     const query = async () => {
       try {
-        const rows = await browserHistory(state, controller.signal);
+        const rows = await browserHistory(state);
         if (active) setChainHistory({ pocket: historyPocket, rows });
       } catch {
         if (active) {
           setChainHistory(current => ({ pocket: historyPocket, rows: current?.pocket === historyPocket ? current.rows : undefined, failed: true }));
-          if (++attempts < 3) retry = setTimeout(query, 10000 * attempts);
+          retry = setTimeout(query, 10000);
         }
       }
     };
     void query();
-    return () => { active = false; controller.abort(); clearTimeout(retry); };
+    return () => { active = false; clearTimeout(retry); };
   }, [historyPocket, historyPolicy, historyTip]);
   const currentHistory = chainHistory?.pocket === historyPocket ? chainHistory : undefined;
   const confirmed = currentHistory?.rows || [];
@@ -477,9 +445,9 @@ function App() {
     ['uncertain', 'pending', 'proposed', 'submitted'].includes(transactionNotice.state) ||
     (transactionNotice.state === 'committed' && !noticeRecorded)
   ));
-  const fundsPending = browserMode && Boolean(state?.pocket) && (fundRead?.pocket !== state?.pocket || fundRead?.status !== 'verified');
-  const actionsBlocked = Boolean(fundsPending || stateStale || state?.unresolved || clientTransactionUnresolved);
-  const depositBlocked = Boolean(fundsPending || stateStale || clientTransactionUnresolved || state?.unresolved && !state.depositMayPrepare);
+  const actionsBlocked = Boolean(stateStale || state?.unresolved || clientTransactionUnresolved);
+  const creationDiscoveryPending = browserMode && (stateStale || !state || stateActor !== activeDraftOwner);
+  const depositBlocked = Boolean(stateStale || clientTransactionUnresolved || state?.unresolved && !state.depositMayPrepare);
 
   const labelFor = (publicKey: string | undefined, fallback: string) => metadata[publicKey || '']?.name?.trim() || fallback;
   const descriptionFor = (publicKey: string | undefined) => metadata[publicKey || '']?.description?.trim() || '';
@@ -540,36 +508,11 @@ function App() {
   const prepareOperation = async (body: Record<string, unknown>) => {
     if (!intent || !identity) throw new Error(t('connect'));
     if (intent.operation === 'deposit' ? depositBlocked : actionsBlocked) throw new Error(t('unresolvedBody'));
-    const route = location.href;
-    const scope = refreshScope.current;
-    const walletKey = identity.publicKey;
-    const current = () => location.href === route && refreshScope.current === scope;
-    const pocket = new URL(route).searchParams.get('pocket')?.toLowerCase();
-    let request: PreparedTransaction | undefined;
-    const discardAbandoned = async () => {
-      const journal = request?.journalScope ?? pocket;
-      if (browserMode && request && journal) {
-        await cancelBrowserIntent(journal, request.id, true);
-        if (readSavedPaymentIntent()?.id === request.id) {
-          clearPaymentIntent();
-          setResumePayment(null);
-        }
-      }
-      setIntent(null);
-    };
     setWorking(true); setOperationError('');
     try {
-      request = intent.operation === 'pay' ? await preparePayment(body) : await prepareOwnerAction(body);
-      if (!current()) { await discardAbandoned(); return; }
-      const signer = await wallet.identity();
-      if (!current() || signer.publicKey.toLowerCase() !== walletKey.toLowerCase()) {
-        await discardAbandoned();
-        return;
-      }
+      const request = intent.operation === 'pay' ? await preparePayment(body) : await prepareOwnerAction(body);
       setPrepared(request);
     } catch (cause) {
-      if (!current()) { await discardAbandoned(); return; }
-      if (request) await discardAbandoned();
       const message = cause instanceof Error ? cause.message : String(cause);
       const localized = localizedError(message, t);
       setOperationError(cause instanceof ApiError && localized.startsWith(`${t('actionFailed')} `) ? t('preparationFailed') : localized);
@@ -591,9 +534,9 @@ function App() {
   };
 
   const prepareCreation = async (body: unknown, people: People, pocketName?: string) => {
-    if (stateStale) throw new Error(t('stateRefreshPaused'));
+    if (stateStale || creationDiscoveryPending) throw new Error(t('pudgeUnavailable'));
     if (state?.unresolved || clientTransactionUnresolved) throw new Error(t('unresolvedBody'));
-    if (state?.multiPocket !== true) throw new Error(t('creationUnavailable'));
+    if (state?.multiPocket !== true || state.genesis !== activeDraftGenesis || !activeDraftIndexKey) throw new Error(t('creationUnavailable'));
     if (pudgeReadOnly) throw new Error(t('readonlyAction'));
     setWorking(true); setOperationError('');
     try {
@@ -634,16 +577,15 @@ function App() {
     finally { setPocketListLoading(false); }
   };
   const startNewDraft = () => {
-    if (!identity || !state?.genesis) { setIdentityError(t('connectToSeeActions')); return; }
+    if (!identity || !draftIndexKey) { setIdentityError(t('connectToSeeActions')); return; }
     try {
-      const indexKey = pocketDraftIndexKey(state.genesis, identity.publicKey);
-      const id = createPocketDraft(indexKey);
-      setActiveDraftId(id); setActiveDraftOwner(identity.publicKey.toLowerCase()); setShowPocketList(false); setShowCreation(true);
+      const id = createPocketDraft(draftIndexKey);
+      setActiveDraftId(id); setActiveDraftOwner(identity.publicKey.toLowerCase()); setActiveDraftGenesis(draftGenesis); setShowPocketList(false); setShowCreation(true);
     } catch { setIdentityError(t('draftSaveError')); }
   };
   const resumeDraft = (draftId: string) => {
     if (!identity || !draftIndexKey || !savedDrafts.some((draft) => draft.id === draftId)) return;
-    setActiveDraftId(draftId); setActiveDraftOwner(identity.publicKey.toLowerCase()); setShowPocketList(false); setShowCreation(true);
+    setActiveDraftId(draftId); setActiveDraftOwner(identity.publicKey.toLowerCase()); setActiveDraftGenesis(draftGenesis); setShowPocketList(false); setShowCreation(true);
   };
   const discardDraft = (draftId: string) => {
     if (!draftIndexKey || !savedDrafts.some((draft) => draft.id === draftId)) return false;
@@ -757,12 +699,12 @@ function App() {
       else if (notice.hash) try { sessionStorage.setItem(PENDING_TRANSACTION_KEY, JSON.stringify(notice)); } catch { /* Session storage is optional. */ }
       const toastOptions = { id: 'quotacell-transaction-submit' };
       if (!browserMode) {
-      if (!browserMode && notSent) toast.error(detail, toastOptions);
-      else if (!browserMode && preBroadcastFailure) toast.error(t('transactionNotSent'), toastOptions);
-      else if (!browserMode && result.state === 'committed') toast.success(t('transactionConfirmed'), toastOptions);
-      else if (!browserMode && ['pending', 'proposed', 'submitted'].includes(result.state)) toast.info(t('transactionSubmitted'), toastOptions);
-      else if (!browserMode && result.state === 'rejected') toast.error(t('transactionRejected'), toastOptions);
-      else if (!browserMode) toast.warning(t('submitUnknown'), toastOptions);
+      if (notSent) toast.error(detail, toastOptions);
+      else if (preBroadcastFailure) toast.error(t('transactionNotSent'), toastOptions);
+      else if (result.state === 'committed') toast.success(t('transactionConfirmed'), toastOptions);
+      else if (['pending', 'proposed', 'submitted'].includes(result.state)) toast.info(t('transactionSubmitted'), toastOptions);
+      else if (result.state === 'rejected') toast.error(t('transactionRejected'), toastOptions);
+      else toast.warning(t('submitUnknown'), toastOptions);
       }
       setPrepared(null); setIntent(null); setPendingSigned(null);
       if (intent?.operation === 'genesis' && result.state === 'committed' && result.pocket) {
@@ -847,7 +789,7 @@ function App() {
   }, [identity?.publicKey, state?.pocket, state?.unresolved, draftIndexKey]);
 
   const signPrepared = async (request: PreparedTransaction) => {
-    if (stateStale || fundsPending) { setOperationError(t('stateRefreshPaused')); return; }
+    if (stateStale) { setOperationError(t('stateRefreshPaused')); return; }
     if (pudgePrepareOnly) { setOperationError(t('prepareOnlyNotice')); return; }
     setWorking(true); setOperationError('');
     try {
@@ -861,6 +803,7 @@ function App() {
       if (pocket) {
         if (approvedHash !== hash) throw new Error('Wallet altered transaction');
         await persistBrowserSignature(pocket, request.id, signed);
+        if (wallet.usesTrycoveWallet) trycoveWallet?.clearPendingPayment();
       }
       if (intent?.operation === 'pay') { clearPaymentIntent(); setResumePayment(null); }
       if (pocket) {
@@ -878,6 +821,17 @@ function App() {
       setOperationError(localizedError(message, t));
     } finally { setWorking(false); }
   };
+
+  useEffect(() => {
+    if (resumedTrycovePayment.current || !trycoveWallet || !wallet.usesTrycoveWallet || !identity || !state?.pocket ||
+        !resumePayment || intent?.operation !== 'pay' || prepared || working || actionsBlocked || pudgeActionsDisabled ||
+        resumePayment.pocket.toLowerCase() !== state.pocket.toLowerCase()) return;
+    const stored = readBrowserIntent(state.pocket, identity.publicKey.toLowerCase(), resumePayment.id);
+    if (!stored || !trycoveWallet.canResumePayment(stored.prepared.transaction)) return;
+    resumedTrycovePayment.current = true;
+    setPrepared(stored.prepared);
+    void signPrepared(stored.prepared);
+  }, [identity, state, resumePayment, intent, prepared, working, actionsBlocked, pudgeActionsDisabled, signPrepared]);
 
   const discardPending = async () => {
     if (browserMode && prepared) await cancelBrowserIntent(prepared.journalScope || requireBrowserPocket(), prepared.id);
@@ -1056,49 +1010,51 @@ function App() {
   const identityDiscoveryLoading = Boolean(identity && !loadError && (stateActor !== identity.publicKey.toLowerCase() || (state?.empty && refreshing)));
   const noticeTitle = transactionNotice?.state === 'uncertain' ? t('statusUncertain') : transactionNotice?.state === 'not-sent' || transactionNotice?.state === 'error' && (transactionNotice.phase === 'signing-request' || ['network-check', 'pocket-check', 'input-fee-check', 'dry-run', 'pool-admission'].includes(transactionNotice.phase || '')) ? t('statusNotSent') : transactionNotice?.state === 'error' ? t('statusFailed') : transactionNotice?.state === 'checked' ? t('checkedStatus') : transactionNotice?.state === 'metadata' ? t('metadataLocal') : transactionNotice ? historyState(transactionNotice.state) : '';
 
-  const historySection = state && !state.empty && !state.discovery && !state.connectRequired ? (
-<section className="history-section mt-8"><div className="section-title mb-3 flex items-end justify-between gap-4"><div><h2 className="text-base font-semibold text-navy">{t('history')}</h2></div>{history.length > 0 && <Dialog.Root><Dialog.Trigger asChild><button type="button" className="text-button">{t('fullHistory')} →</button></Dialog.Trigger><Dialog.Portal><Dialog.Overlay className="dialog-overlay"/><Dialog.Content className="dialog-content"><Dialog.Title>{t('fullHistory')}</Dialog.Title><Dialog.Description>{t('history')}</Dialog.Description><ol className="history-list">{[...history].reverse().map((item) => <HistoryRow item={item} key={item.id} locale={i18n.language} label={item.actor ? labelFor(item.actor, item.actor === state.owner ? t('owner') : t(delegates[0]?.publicKey === item.actor ? 'delegateOne' : 'delegateTwo')) : ''} stateLabel={historyState(item.state)} explorer={explorerEnabled ? explorerUrl(item.tx_hash) : undefined} t={t}/>)}</ol><Dialog.Close asChild><button className="secondary-button dialog-close">{t('close')}</button></Dialog.Close></Dialog.Content></Dialog.Portal></Dialog.Root>}{history.some((item) => item.state === 'uncertain') && <button className="text-button" disabled={reconcileBusy || pudgeReadOnly} onClick={() => void runReconcile()}>{reconcileBusy ? t('preparing') : t('reconcile')}</button>}</div>
-          {browserMode && (currentHistory?.failed || !currentHistory?.rows) && <p className="empty-history" role="status">{t(currentHistory?.failed ? 'chainHistoryRetrying' : 'chainHistoryLoading')}</p>}
-          {history.length ? <ol className="history-list">{[...history].reverse().slice(0, 8).map((item) => <HistoryRow item={item} key={item.id} locale={i18n.language} label={item.actor ? labelFor(item.actor, item.actor === state.owner ? t('owner') : t(delegates[0]?.publicKey === item.actor ? 'delegateOne' : 'delegateTwo')) : ''} stateLabel={historyState(item.state)} explorer={explorerEnabled ? explorerUrl(item.tx_hash) : undefined} t={t}/>)}</ol> : (!browserMode || currentHistory?.rows && !currentHistory.failed) && <p className="empty-history">{t('noHistory')}</p>}
-        </section>
-  ) : null;
-
   return <>
-    <header className="topbar sticky top-0 z-40 flex h-16 w-full items-center justify-between gap-3 border-b border-line bg-white/95 backdrop-blur"><a className="brand inline-flex shrink-0 items-center gap-2.5 text-lg font-bold text-navy no-underline" href="#home" aria-label={t('brand')}><img src={brandLogo} width="27" height="25" alt=""/><span>{t('brand')}</span></a>
+    <header className="topbar sticky top-0 z-40 flex h-16 w-full items-center justify-between gap-3 border-b border-line bg-white/95 px-4 backdrop-blur sm:px-6 lg:px-[max(26px,calc((100vw-1160px)/2))]"><a className="brand inline-flex shrink-0 items-center gap-2.5 text-lg font-bold text-navy no-underline" href="#home" aria-label={t('brand')}><img src={brandLogo} width="27" height="25" alt=""/><span>{t('brand')}</span></a>
       <div className="topbar-controls flex min-w-0 items-center justify-end gap-1.5 sm:gap-3">
         {state && <div className={`network-state ${pudgeActionsDisabled ? 'is-readonly' : ''}`} role="status" aria-label={`${pudge ? t('networkPudge') : t('networkLocal')}${pudgeReadOnly ? ` · ${t('readOnly')}` : pudgePrepareOnly ? ` · ${t('prepareOnly')}` : ''}`}><i aria-hidden="true"/><span className="network-full" aria-hidden="true">{pudge ? t('networkPudge') : t('networkLocal')}</span><span className="network-compact" aria-hidden="true">{pudge ? t('networkPudgeShort') : t('networkLocalShort')}</span>{pudgeReadOnly && <small>{t('readOnly')}</small>}{pudgePrepareOnly && <small>{t('prepareOnly')}</small>}</div>}
         <label className="language-control"><span className="sr-only">{t('language')}</span><select value={i18n.language === 'zh-Hans' ? 'zh-Hans' : 'en'} onChange={(event) => void i18n.changeLanguage(event.target.value)} aria-label={t('language')}><option value="en">EN</option><option value="zh-Hans">简</option></select></label>
         <button className="icon-button refresh-button" type="button" onClick={() => selectedPocketId ? void loadSelectedPocket(selectedPocketId) : void refresh()} disabled={refreshing || selectedPocketLoading} aria-label={refreshing || selectedPocketLoading ? t('refreshing') : t('refresh')} title={t('refresh')}>{refreshing || selectedPocketLoading ? '…' : '↻'}</button>
-        {identity ? <div className="connected-account"><div><strong>{displayIdentityRole || t('connected')}</strong><code dir="ltr">{shortHash(identity.address, 12, 7)}</code></div><button className="text-button disconnect-button" onClick={() => { wallet.disconnect(); setIdentity(null); setIdentityError(''); }} type="button">×</button></div> : !(browserMode && !selectedPocketId) && <button className="connect-button" type="button" disabled={walletBusy} onClick={() => void connectWallet()}>{walletBusy ? t('connectingWallet') : t('disconnected')}</button>}
+        {identity ? <div className="connected-account"><div><strong>{displayIdentityRole || t('connected')}</strong><code dir="ltr">{shortHash(identity.address, 12, 7)}</code></div><button className="text-button disconnect-button" onClick={() => { wallet.disconnect(); setIdentity(null); setIdentityError(''); }} type="button">×</button></div> : <button className="connect-button" type="button" disabled={walletBusy} onClick={() => void connectWallet()}>{walletBusy ? t('connectingWallet') : t('disconnected')}</button>}
       </div>
     </header>
 
     <Toaster position="top-right" theme="light" richColors closeButton visibleToasts={3} offset={72} toastOptions={{ className: 'quotacell-toast', duration: 5000 }}/>
 
     {identityError && <div className="wallet-connection-alert inline-alert mx-auto mt-4 w-[min(calc(100%-2rem),64rem)] rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-sm leading-5 text-red-800" role="alert">{identityError}</div>}
-    {stateStale && !selectedPocketError && !showPocketList && <div className="stale-banner mx-auto mt-3 w-[min(calc(100%-2rem),64rem)] rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm leading-5 text-amber-900" role="status"><span>{t(waitingForIndex ? 'confirmedIndexing' : 'stateRefreshPaused')}</span><button className="secondary-button" disabled={refreshing} onClick={() => void refresh()}>{t('retry')}</button></div>}
+    {stateStale && !selectedPocketLoading && !selectedPocketError && !showPocketList && <div className="mx-auto mt-3 w-[min(calc(100%-2rem),64rem)] rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900" role="status">{t(waitingForIndex ? 'confirmedIndexing' : 'stateRefreshPaused')}</div>}
     {(showCreation || browserMode && !selectedPocketId) && transactionNotice && <TransactionNoticePanel notice={transactionNotice} title={noticeTitle} pudge={pudge} explorerUrl={explorerUrl} t={t} className="mx-auto mt-3 w-[min(calc(100%-2rem),64rem)]" onCheckStatus={() => void checkNoticeStatus()} checkingStatus={noticeCheckBusy}/>}
 
-    {showCreation && identity && state?.genesis && activeDraftId && activeDraftKey ? <CreationFlow key={`${state.genesis}:${activeDraftOwner}:${activeDraftId}`} draftId={activeDraftId} draftIndexKey={draftIndexKey} draftKey={activeDraftKey} pudgeReadOnly={pudgeReadOnly} prepareOnly={pudgePrepareOnly} canPrepareCreation={state.multiPocket === true && !pudgeReadOnly && !actionsBlocked} creationBlocked={Boolean(state.unresolved || clientTransactionUnresolved)} connectedIdentity={identity} onConnectParticipant={connectParticipant} onPrepare={prepareCreation} onCancel={() => { setActiveDraftId(''); setActiveDraftOwner(''); setShowCreation(false); setShowPocketList(false); setPocketListError(''); }}/> : state?.creationRecovery ? <main className="loading-page mx-auto grid min-h-[55vh] w-[min(100%-2rem,64rem)] place-items-center text-slate-600"><section className="load-error w-full max-w-xl rounded-lg border border-red-200 bg-white p-5 shadow-sm" role="alert"><h1 className="text-lg font-semibold text-red-900">{t('creationRecoveryTitle')}</h1><p className="text-sm leading-6 text-slate-700">{t('creationRecoveryBody', { state: state.creationRecovery.state })}</p><p className="break-all text-xs text-slate-600"><code dir="ltr">{state.creationRecovery.txHash}</code></p><button className="secondary-button" disabled={reconcileBusy} onClick={() => void runReconcile()}>{reconcileBusy ? t('preparing') : t('reconcile')}</button></section></main>
-      : selectedPocketLoading && !(stateStale && state?.pocket && state.pocket.toLowerCase() === selectedPocketId.toLowerCase()) ? <PocketOpening t={t}/>
-      : selectedPocketError ? <main className="mx-auto grid min-h-[min(66vh,620px)] w-[min(100%-2rem,64rem)] place-items-center py-10"><section className="w-full max-w-xl rounded-md border border-red-200 bg-white p-5" role="alert"><h1 className="m-0 text-lg font-semibold text-navy">{t('pocketLoadFailed')}</h1><p className="my-2 text-sm leading-6 text-slate-600">{t(/index|canonical|page|ambiguous/i.test(loadError) ? 'publicIndexerLag' : 'pocketRetryMessage')}</p><div className="mt-4 flex flex-wrap gap-2"><button className="primary-button" type="button" onClick={() => void loadSelectedPocket(selectedPocketId)}>{t('retry')}</button></div></section></main>
+    {showCreation && identity && activeDraftKey ? <CreationFlow key={activeDraftKey} draftId={activeDraftId} draftIndexKey={activeDraftIndexKey} draftKey={activeDraftKey} pudgeReadOnly={pudgeReadOnly} prepareOnly={pudgePrepareOnly} canPrepareCreation={state?.multiPocket === true && state.genesis === activeDraftGenesis && !creationDiscoveryPending && !pudgeReadOnly && !actionsBlocked} creationDiscoveryPending={creationDiscoveryPending} creationBlocked={Boolean(state?.unresolved || clientTransactionUnresolved)} connectedIdentity={identity} onConnectParticipant={connectParticipant} onPrepare={prepareCreation} onCancel={() => { setActiveDraftId(''); setActiveDraftOwner(''); setShowCreation(false); setShowPocketList(false); setPocketListError(''); }}/> : state?.creationRecovery ? <main className="loading-page mx-auto grid min-h-[55vh] w-[min(100%-2rem,64rem)] place-items-center text-slate-600"><section className="load-error w-full max-w-xl rounded-lg border border-red-200 bg-white p-5 shadow-sm" role="alert"><h1 className="text-lg font-semibold text-red-900">{t('creationRecoveryTitle')}</h1><p className="text-sm leading-6 text-slate-700">{t('creationRecoveryBody', { state: state.creationRecovery.state })}</p><p className="break-all text-xs text-slate-600"><code dir="ltr">{state.creationRecovery.txHash}</code></p><button className="secondary-button" disabled={reconcileBusy} onClick={() => void runReconcile()}>{reconcileBusy ? t('preparing') : t('reconcile')}</button></section></main>
+      : selectedPocketLoading ? <main className="mx-auto min-h-[min(66vh,620px)] w-[min(100%-2rem,64rem)] py-7 sm:py-10" aria-busy="true"><div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><h1 className="m-0 text-2xl font-bold text-navy">{t('openingPocket')}</h1><p className="mt-1 text-sm text-slate-600" role="status">{t('verifyingPocket')}</p></div><button className="secondary-button" type="button" onClick={() => void openPocketList()}>{t('backToMyPockets')}</button></div><section className="grid grid-cols-1 gap-3 md:grid-cols-2" aria-hidden="true"><div className="animate-pulse rounded-lg border border-line bg-white p-5"><div className="mb-4 h-3 w-28 rounded-sm bg-slate-200"/><div className="mb-3 h-9 w-40 rounded-sm bg-slate-100"/><div className="h-3 w-3/4 rounded-sm bg-slate-100"/></div><div className="animate-pulse rounded-lg border border-line bg-white p-5"><div className="mb-4 h-3 w-32 rounded-sm bg-slate-200"/><div className="mb-3 h-9 w-36 rounded-sm bg-slate-100"/><div className="h-3 w-2/3 rounded-sm bg-slate-100"/></div></section><div className="mt-7 divide-y divide-slate-200 border-y border-slate-200" aria-hidden="true">{[0, 1, 2].map((item) => <div key={item} className="flex items-center justify-between gap-4 py-4"><div className="animate-pulse space-y-2"><div className="h-3 w-32 rounded-sm bg-slate-200"/><div className="h-3 w-56 max-w-[70vw] rounded-sm bg-slate-100"/></div><div className="h-10 w-28 animate-pulse rounded-md bg-slate-100"/></div>)}</div></main>
+      : selectedPocketError ? <main className="mx-auto grid min-h-[min(66vh,620px)] w-[min(100%-2rem,64rem)] place-items-center py-10"><section className="w-full max-w-xl rounded-md border border-red-200 bg-white p-5" role="alert"><h1 className="m-0 text-lg font-semibold text-navy">{t('pocketLoadFailed')}</h1><p className="my-2 text-sm leading-6 text-slate-600">{t(/index|canonical|page|ambiguous/i.test(loadError) ? 'publicIndexerLag' : 'pocketCouldNotBeVerified')}</p><div className="mt-4 flex flex-wrap gap-2"><button className="primary-button" type="button" onClick={() => void loadSelectedPocket(selectedPocketId)}>{t('retry')}</button></div></section></main>
       : state?.connectRequired ? <main className="empty-pocket-page mx-auto flex min-h-[min(66vh,620px)] w-[min(100%-2rem,64rem)] flex-col items-start justify-center py-10"><h1 className="mb-2 text-xl font-semibold text-navy">{t('activePocket')}</h1><p className="mb-5 text-sm text-slate-600">{t('pocketLinkConnect')}</p><button className="primary-button" type="button" onClick={() => void connectWallet()} disabled={walletBusy}>{walletBusy ? t('connectingWallet') : t('disconnected')}</button></main>
       : browserMode && !selectedPocketId ? <>
-        <PocketEntrance t={t} input={pocketInput} invalid={invalidPocketInput} busy={walletBusy} connected={Boolean(identity)} onInput={value => { setPocketInput(value); setInvalidPocketInput(false); }} onExample={() => openSelectedPocket(demoPocket)} onConnect={() => void connectWallet()} onSubmit={event => {
-          event.preventDefault();
-          const value = pocketInput.trim();
-          let pocket = value;
-          try { pocket = new URL(value, window.location.href).searchParams.get('pocket') || value; } catch { /* Validate the raw value below. */ }
-          const valid = /^0x[0-9a-f]{64}$/i.test(pocket);
-          setInvalidPocketInput(!valid);
-          if (valid) openSelectedPocket(pocket.toLowerCase());
-        }}/>
-
-        {identity && <PocketPicker pockets={verifiedList?.discovery || []} verified={Boolean(verifiedList)} genesis={verifiedList?.genesis || state?.genesis} drafts={savedDrafts} ownerCanCreate={Boolean(identity && state?.multiPocket && !loadError)} locale={i18n.language} loading={refreshing || identityDiscoveryLoading} error={loadError ? t('pocketListAutoRetry') : ''} errorDetail={loadError} onRetry={() => void refresh()} t={key => t(key)} onOpen={openSelectedPocket} onCreate={startNewDraft} onResume={resumeDraft} onDiscard={discardDraft}/>}
+        <main className="mx-auto w-[min(100%-2rem,64rem)] py-10">
+          <h1 className="mb-4 text-3xl font-semibold text-navy">QuotaCell</h1>
+          {!identity && <button className="primary-button mb-5" disabled={walletBusy} onClick={() => void connectWallet()}>{t('disconnected')}</button>}
+          <form className="mb-4 max-w-xl" onSubmit={event => {
+            event.preventDefault();
+            const value = pocketInput.trim();
+            let pocket = value;
+            try { pocket = new URL(value, window.location.href).searchParams.get('pocket') || value; }
+            catch { /* Validate the raw value below. */ }
+            const valid = /^0x[0-9a-f]{64}$/i.test(pocket);
+            setInvalidPocketInput(!valid);
+            if (valid) openSelectedPocket(pocket.toLowerCase());
+          }}>
+            <label className="field-block">{t('openByIdOrLink')}<input value={pocketInput} onChange={event => { setPocketInput(event.target.value); setInvalidPocketInput(false); }}/></label>
+            {invalidPocketInput && <p role="alert">{t('invalidPocketLink')}</p>}
+            <button className="secondary-button mt-2" type="submit">{t('openPocketEntry')}</button>
+          </form>
+          <button className="secondary-button" onClick={() => openSelectedPocket(demoPocket)}>{t('viewLiveDemoPocket')}</button>
+        </main>
+        {identity && <PocketPicker pockets={verifiedList?.discovery || []} verified={Boolean(verifiedList)} genesis={verifiedList?.genesis || state?.genesis} drafts={savedDrafts} ownerCanCreate={Boolean(identity)} locale={i18n.language} loading={refreshing || identityDiscoveryLoading} error={loadError ? t('pocketListAutoRetry') : ''} onRetry={() => void refresh()} t={key => t(key)} onOpen={openSelectedPocket} onCreate={startNewDraft} onResume={resumeDraft} onDiscard={discardDraft}/>}
       </> : showPocketList || state?.discovery || (state?.empty && identity) || identityDiscoveryLoading ? <PocketPicker pockets={showPocketList ? pocketChoices : state?.discovery || []} verified={!pocketListLoading && !pocketListError && (showPocketList || Boolean(state?.discovery))} genesis={state?.genesis} drafts={savedDrafts} ownerCanCreate={!browserMode && Boolean(identity)} locale={i18n.language} loading={showPocketList ? pocketListLoading : identityDiscoveryLoading} error={pocketListError} t={(key) => t(key)} onOpen={(pocket) => void openSelectedPocket(pocket)} onCreate={startNewDraft} onResume={resumeDraft} onDiscard={discardDraft}/>
       : state?.empty ? <main className="empty-pocket-page mx-auto flex min-h-[min(66vh,620px)] w-[min(100%-2rem,64rem)] flex-col items-start justify-center py-10"><div className="empty-cell-mark mb-5 grid size-14 place-items-center rounded-xl border border-blue-100 bg-blue-wash text-blue"><CellMark/></div><h1 className="mb-2 max-w-2xl text-3xl font-bold leading-tight text-navy sm:text-4xl">{t('emptyTitle')}</h1><p className="mb-5 max-w-xl text-sm leading-6 text-slate-600 sm:text-base">{t('emptyBody')}</p><button className="primary-button" type="button" disabled={!identity} onClick={startNewDraft}>{t('createPocket')} <span aria-hidden="true">→</span></button></main>
-      : state && !state.empty ? <main id="home" className="app-page py-6 sm:py-8">
-        <div className="pocket-heading mb-5 flex flex-wrap items-start justify-between gap-4"><div className="min-w-0"><h1 className="m-0 text-2xl font-bold text-navy sm:text-[28px]">{state.pocket ? t('activePocket') : t('brand')}</h1><p className="mt-1 text-xs text-slate-600 sm:text-sm">{identity ? displayIdentityRole : t('publicPocketShort')}</p></div><div className="flex max-w-full flex-wrap items-center justify-end gap-2"><button className="secondary-button" type="button" onClick={() => void openPocketList()}>{t('myPockets')}</button><button className="secondary-button" type="button" onClick={() => void copyPocketId()}>{t('sharePocketLink')}</button><span className={closed ? 'state-mark state-closed' : 'state-mark'}>{closed ? t('closedStatus') : t('active')}</span></div></div>
+      : state && !state.empty ? <main id="home" className="app-page mx-auto w-[min(100%-2rem,64rem)] py-6 sm:py-8">
+        <div className="pocket-heading mb-5 flex flex-wrap items-start justify-between gap-4"><div className="min-w-0"><h1 className="m-0 text-2xl font-bold text-navy sm:text-[28px]">{state.pocket ? t('activePocket') : t('brand')}</h1><p className="mt-1 text-xs text-slate-600 sm:text-sm">{identity ? displayIdentityRole : t('connectToSeeActions')}</p></div><div className="flex max-w-full flex-wrap items-center justify-end gap-2"><button className="secondary-button" type="button" onClick={() => void openPocketList()}>{t('myPockets')}</button><button className="secondary-button" type="button" onClick={() => void copyPocketId()}>{t('sharePocketLink')}</button><span className={closed ? 'state-mark state-closed' : 'state-mark'}>{closed ? t('closedStatus') : t('active')}</span></div></div>
 
         {state.historicalTermsUnavailable && <p className="mb-5 border-l-2 border-amber-500 pl-3 text-sm leading-6 text-amber-900" role="status">{t('terminalHistoryUnavailable')}</p>}
 
@@ -1107,21 +1063,14 @@ function App() {
         {state.unresolved && (!browserMode || !transactionNotice) && <section className="unresolved-banner mb-4 flex flex-col items-start justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center" role="alert"><div><strong className="text-sm font-semibold text-amber-950">{t('unresolvedTitle')}</strong><p className="mt-1 text-xs leading-5 text-amber-900">{t('unresolvedBody')}</p></div><button type="button" className="secondary-button shrink-0" disabled={reconcileBusy || pudgeReadOnly} onClick={() => void runReconcile()}>{reconcileBusy ? t('preparing') : t('reconcile')}</button></section>}
 
         <section className="metrics mb-7 grid grid-cols-1 gap-3 md:grid-cols-2" aria-label={t('activePocket')}>
-          <article className="metric min-w-0 rounded-lg border border-line bg-white p-4 sm:p-5">
-            <h2>{t(fundsPending && state.fundTip || stateStale ? 'lastVerifiedBalance' : 'protectedBalance')}</h2>
-            {state.fundShannons === undefined && <div className="number-placeholder" aria-hidden="true"/>}{state.fundShannons !== undefined && <strong className="metric-value my-2 block text-3xl text-navy">{formatCkb(funds)} CKB</strong>}
-            {fundsPending && <p role="status">{t(fundRead?.status === 'canonical' ? 'publicStaleState' : fundRead?.status === 'unavailable' ? 'publicRpcUnavailable' : 'checkingFunds')}{fundRead?.status === 'unavailable' && !stateStale && <button type="button" className="text-button" disabled={refreshing} onClick={() => void refresh()}>{t('retry')}</button>}</p>}
-            {state.fundTip && <small>{t('publicVerificationTip')} {BigInt(state.fundTip.block_number).toString()}</small>}
-            {!fundsPending && !stateStale && <Dialog.Root><Dialog.Trigger asChild><button type="button" className="text-button balance-details">{t('balanceDetails')} →</button></Dialog.Trigger><Dialog.Portal><Dialog.Overlay className="dialog-overlay"/><Dialog.Content className="dialog-content"><Dialog.Title>{t('balanceDetails')}</Dialog.Title><Dialog.Description>{t('protectedBalance')}</Dialog.Description><p>{t('availableSpend')} {formatCkb(available)} CKB</p>{state.fundCellCount !== undefined && <p>{t('fundCapacityDetails', { occupied: formatCkb(BigInt(state.fundCellCount) * 7300000000n), change: formatCkb(occupied) })}</p>}<p>{t('occupiedDisclosure')}</p><Dialog.Close asChild><button className="secondary-button">{t('close')}</button></Dialog.Close></Dialog.Content></Dialog.Portal></Dialog.Root>}
-          </article>
-          <article className="metric allowance-metric min-w-0 rounded-lg border border-line bg-white p-4 sm:p-5"><span className="text-xs font-semibold text-slate-600">{closed ? t('terminalCapacity') : t('sharedAllowance')}</span><strong className="metric-value my-2 block break-words text-3xl font-bold leading-tight tabular-nums text-navy sm:text-4xl">{closed ? <>{formatCkb(state.policyCapacity || '0')} <i className="text-base font-medium not-italic text-slate-500">CKB</i></> : <>{formatCkb(sharedRemaining)} <i className="text-base font-medium not-italic text-slate-500">CKB</i></>}</strong><p className="mb-2 text-xs text-slate-600">{closed ? t('terminalCapacityHint') : t('sharedUsedOf', { used: formatCkb(sharedUsed), total: formatCkb(sharedLimit) })}</p>{!closed && <div className="capacity-bar allowance-bar h-1.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label={t('sharedAllowance')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent(sharedUsed.toString(), sharedLimit.toString())}><span className="block h-full rounded-full bg-blue" style={{ width: `${progressPercent(sharedUsed.toString(), sharedLimit.toString())}%` }}/></div>}{!closed && !browserMode && <small className="mt-2 block text-[11px] leading-4 text-slate-500">{t('allowanceExplanation')}</small>}</article>
+          <article className="metric min-w-0 rounded-lg border border-line bg-white p-4 sm:p-5"><span className="text-xs font-semibold text-slate-600">{t('protectedBalance')}</span><strong className="metric-value my-2 block break-words text-3xl font-bold leading-tight tabular-nums text-navy sm:text-4xl">{formatCkb(funds)} <i className="text-base font-medium not-italic text-slate-500">CKB</i></strong><p className="mb-2 text-xs text-slate-600">{t('availableSpend')}: <b className="font-semibold text-slate-800">{formatCkb(available)} CKB</b></p><div className="capacity-bar h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true"><span className="block h-full rounded-full bg-blue-bright" style={{ width: `${funds > 0n ? Number(available * 10000n / funds > 10000n ? 10000n : available * 10000n / funds) / 100 : 0}%` }}/></div><small className="mt-2 block text-[11px] leading-4 text-slate-500">{t('occupiedDisclosure')}</small></article>
+          <article className="metric allowance-metric min-w-0 rounded-lg border border-line bg-white p-4 sm:p-5"><span className="text-xs font-semibold text-slate-600">{closed ? t('terminalCapacity') : t('sharedAllowance')}</span><strong className="metric-value my-2 block break-words text-3xl font-bold leading-tight tabular-nums text-navy sm:text-4xl">{closed ? <>{formatCkb(state.policyCapacity || '0')} <i className="text-base font-medium not-italic text-slate-500">CKB</i></> : <>{formatCkb(sharedRemaining)} <i className="text-base font-medium not-italic text-slate-500">CKB</i></>}</strong><p className="mb-2 text-xs text-slate-600">{closed ? t('terminalCapacityHint') : t('sharedUsedOf', { used: formatCkb(sharedUsed), total: formatCkb(sharedLimit) })}</p>{!closed && <div className="capacity-bar allowance-bar h-1.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label={t('sharedAllowance')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent(sharedUsed.toString(), sharedLimit.toString())}><span className="block h-full rounded-full bg-blue" style={{ width: `${progressPercent(sharedUsed.toString(), sharedLimit.toString())}%` }}/></div>}{!closed && <small className="mt-2 block text-[11px] leading-4 text-slate-500">{t('allowanceExplanation')}</small>}</article>
         </section>
 
-        {browserMode && !closed && role !== 'owner' && <div className="pocket-content-columns"><PublicPolicyRules owner={state.owner} delegates={delegates} liquidity={!fundsPending && !stateStale && state.fundCellCount !== undefined ? { capacity: funds, count: state.fundCellCount, shared: sharedRemaining } : undefined}/>{historySection}</div>}
-        {!identity && !browserMode && <section className="connect-prompt mb-6 flex flex-col items-start justify-between gap-4 rounded-lg border border-line bg-white p-4 sm:flex-row sm:items-center sm:p-5"><div><h2 className="mb-1 text-base font-semibold text-navy">{t('connectToContinue')}</h2><p className="m-0 max-w-xl text-xs leading-5 text-slate-600">{t(browserMode ? 'browserDisclosure' : 'localDisclosure')}</p></div><button className="primary-button w-full sm:w-auto" onClick={() => void connectWallet()} disabled={walletBusy}>{walletBusy ? t('connectingWallet') : t('disconnected')} <span aria-hidden="true">→</span></button></section>}
+        {!identity && <section className="connect-prompt mb-6 flex flex-col items-start justify-between gap-4 rounded-lg border border-line bg-white p-4 sm:flex-row sm:items-center sm:p-5"><div><h2 className="mb-1 text-base font-semibold text-navy">{t('connectToContinue')}</h2><p className="m-0 max-w-xl text-xs leading-5 text-slate-600">{t(browserMode ? 'browserDisclosure' : 'localDisclosure')}</p></div><button className="primary-button w-full sm:w-auto" onClick={() => void connectWallet()} disabled={walletBusy}>{walletBusy ? t('connectingWallet') : t('disconnected')} <span aria-hidden="true">→</span></button></section>}
         {identity && role === 'unrecognized' && <p className="role-message" role="status">{t('unknownRole')}</p>}
 
-        {identity && role === 'owner' && !closed && <section className="owner-actions mt-7 flex flex-col items-start justify-between gap-4 rounded-lg border border-line bg-white p-4 sm:flex-row sm:items-center sm:p-5"><div className="section-title"><div><h2 className="text-base font-semibold text-navy">{t('ownerControls')}</h2><p className="mt-1 text-xs text-slate-600">{t('ownerDescription')}</p></div></div><div className="owner-action-list flex w-full flex-wrap gap-2 sm:w-auto"><button className="secondary-button flex-1 sm:flex-none" disabled={pudgeActionsDisabled || depositBlocked} onClick={() => beginOperation('deposit')}>{t('fund')}</button>{browserMode && <button className="secondary-button" disabled={actionsBlocked} onClick={() => beginOperation('admin')}>{t('actionAdmin')}</button>}{state.hasFund && <button className="secondary-button flex-1 sm:flex-none" disabled={pudgeActionsDisabled || actionsBlocked} onClick={() => beginOperation('close')}>{t('closePocket')}</button>}</div></section>}
+        {identity && role === 'owner' && !closed && <section className="owner-actions mt-7 flex flex-col items-start justify-between gap-4 rounded-lg border border-line bg-white p-4 sm:flex-row sm:items-center sm:p-5"><div className="section-title"><div><h2 className="text-base font-semibold text-navy">{t('ownerControls')}</h2><p className="mt-1 text-xs text-slate-600">{t('ownerDescription')}</p></div></div><div className="owner-action-list flex w-full flex-wrap gap-2 sm:w-auto"><button className="secondary-button flex-1 sm:flex-none" disabled={pudgeActionsDisabled || depositBlocked} onClick={() => beginOperation('deposit')}>{t('fund')}</button>{browserMode && <button className="secondary-button" disabled={actionsBlocked} onClick={() => beginOperation('admin')}>{t('actionAdmin')}</button>}<button className="secondary-button flex-1 sm:flex-none" disabled={pudgeActionsDisabled || actionsBlocked} onClick={() => beginOperation('close')}>{t('closePocket')}</button></div></section>}
         {identity && role === 'owner' && closed && <section className="owner-actions late-funds mt-7 flex flex-col items-start justify-between gap-4 rounded-lg border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center"><div><h2 className="text-sm font-semibold text-amber-950">{state.hasFund ? t('lateFunds') : t('lateDepositTitle')}</h2><p className="mt-1 text-sm text-amber-900">{state.hasFund ? `${formatCkb(funds)} CKB` : t('lateDepositBody')}</p></div>{state.hasFund ? <button className="primary-button" disabled={pudgeActionsDisabled || actionsBlocked} onClick={() => beginOperation('sweep')}>{t('sweep')} <span aria-hidden="true">→</span></button> : <button className="primary-button" disabled={pudgeActionsDisabled || depositBlocked} onClick={() => beginOperation('deposit')}>{t('lateDepositTitle')} <span aria-hidden="true">→</span></button>}</section>}
 
         {identity && (role === 'alice' || role === 'ben') && activeDelegate && !closed && <section className="delegate-focus mb-7 rounded-lg border border-t-[3px] border-t-blue border-line bg-white p-4 sm:p-5">
@@ -1145,23 +1094,31 @@ function App() {
           })}</div>
         </section>}
 
-        {!browserMode && identity && role === 'unrecognized' && <section className="public-permissions"><h2>{t('delegatePermissions')}</h2><div className="permission-list">{delegates.map((delegate, index) => <div className="public-permission-row" key={delegate.role}><strong>{labelFor(delegate.publicKey, index === 0 ? t('delegateOne') : t('delegateTwo'))}</strong><span>{formatCkb(BigInt(delegate.limit) > BigInt(delegate.used) ? BigInt(delegate.limit) - BigInt(delegate.used) : 0n)} / {formatCkb(delegate.limit)} CKB</span><span>{delegate.enabled ? t('active') : t('revoked')}</span></div>)}</div></section>}
+        {identity && role === 'unrecognized' && <section className="public-permissions"><h2>{t('delegatePermissions')}</h2><div className="permission-list">{delegates.map((delegate, index) => <div className="public-permission-row" key={delegate.role}><strong>{labelFor(delegate.publicKey, index === 0 ? t('delegateOne') : t('delegateTwo'))}</strong><span>{formatCkb(BigInt(delegate.limit) > BigInt(delegate.used) ? BigInt(delegate.limit) - BigInt(delegate.used) : 0n)} / {formatCkb(delegate.limit)} CKB</span><span>{delegate.enabled ? t('active') : t('revoked')}</span></div>)}</div></section>}
 
-        {closed && <section className="closed-summary"><div className="closed-icon" aria-hidden="true">✓</div><div><h2>{t('closedTitle')}</h2><p>{t('closedBody')}</p>{history.filter((item) => item.operation === 'close' && item.state === 'committed').slice(-1).map((item) => <p key={item.id}>{t('recoveredAmount')}: <strong>{formatCkb(item.amount)} CKB</strong></p>)}{state.hasFund && <p>{t('lateFunds')}</p>}</div></section>}
+        {closed && <section className="closed-summary"><div className="closed-icon" aria-hidden="true">✓</div><div><h2>{t('closedTitle')}</h2><p>{t('closedBody')}</p>{history.filter((item) => item.operation === 'close' && item.state === 'committed' && item.amount !== '0').slice(-1).map((item) => <p key={item.id}>{t('recoveredAmount')}: <strong>{formatCkb(item.amount)} CKB</strong></p>)}{state.hasFund && <p>{t('lateFunds')}</p>}</div></section>}
 
         {unsupported.length > 0 && <section className="unsupported-section" role="status"><div className="unsupported-heading"><span aria-hidden="true">!</span><div><h2>{t('unsupportedTitle')}</h2><p>{t('unsupportedBody')}</p></div></div><details><summary>{t('details')}</summary><div className="unsupported-list">{unsupported.map((item) => { const outPoint = item.outPoint; const hash = outPoint.txHash || outPoint.tx_hash || ''; return <div className="unsupported-row" key={`${hash}:${outPoint.index}`}><strong>{formatCkb(item.capacity)} CKB</strong><span>{item.hasType ? t('typedCell') : t('dataCell')} · {item.dataBytes} {t('bytes')}</span><code dir="ltr">{shortHash(hash, 14, 8)}:{outPoint.index}</code></div>; })}</div></details></section>}
 
         {identity && <section className="metadata-tools"><details><summary>{t('participantNames')}</summary><p>{t('metadataNote')}</p><div className="metadata-actions"><button type="button" className="text-button" onClick={downloadNames}>{t('exportNames')}</button><label className="file-import">{t('importNames')}<input type="file" accept="application/json,.json" onChange={(event) => void loadNames(event.target.files?.[0])}/></label></div></details></section>}
 
-        {!(browserMode && !closed && role !== 'owner') && historySection}
+        <section className="history-section mt-8"><div className="section-title mb-3 flex items-end justify-between gap-4"><div><h2 className="text-base font-semibold text-navy">{t('history')}</h2></div>{history.some((item) => item.state === 'uncertain') && <button className="text-button" disabled={reconcileBusy || pudgeReadOnly} onClick={() => void runReconcile()}>{reconcileBusy ? t('preparing') : t('reconcile')}</button>}</div>
+          {browserMode && (currentHistory?.failed || !currentHistory?.rows) && <p className="empty-history" role="status">{t(currentHistory?.failed ? 'chainHistoryRetrying' : 'chainHistoryLoading')}</p>}
+          {history.length ? <ol className="history-list">{[...history].reverse().slice(0, 8).map((item) => {
+            const actorRole = item.actorRole ?? (item.actor && item.actor === state.owner
+              ? 'owner' : delegates.find(delegate => delegate.publicKey === item.actor)?.role);
+            const fallback = actorRole === 'owner' ? t('owner') : actorRole === 'alice' ? t('delegateOne') : actorRole === 'ben' ? t('delegateTwo') : '';
+            return <HistoryRow item={item} key={item.id} locale={i18n.language} label={labelFor(item.actor, fallback)} stateLabel={historyState(item.state)} explorer={explorerEnabled ? explorerUrl(item.tx_hash) : undefined} t={t}/>;
+          })}</ol> : (!browserMode || currentHistory?.rows && !currentHistory.failed) && <p className="empty-history">{t('noHistory')}</p>}
+        </section>
 
-        <Dialog.Root><Dialog.Trigger asChild><button type="button" className="text-button verification-trigger">{t('verificationEvidence')} →</button></Dialog.Trigger><Dialog.Portal><Dialog.Overlay className="dialog-overlay"/><Dialog.Content className="dialog-content"><Dialog.Title>{t('verificationEvidence')}</Dialog.Title><Dialog.Description>{t(browserMode ? 'browserDisclosure' : 'localDisclosure')}</Dialog.Description><div><dl><div><dt>{t('appIdentity')}</dt><dd><code dir="ltr">{state.genesis}</code></dd></div>{state.pocket && <div><dt>{t('policyId')}</dt><dd><code dir="ltr">{state.pocket}</code></dd></div>}{state.indexedTip && <div><dt>{t('indexerTip')}</dt><dd><code dir="ltr">{state.indexedTip.block_number} · {state.indexedTip.block_hash}</code></dd></div>}</dl></div><Dialog.Close asChild><button className="secondary-button">{t('close')}</button></Dialog.Close></Dialog.Content></Dialog.Portal></Dialog.Root>
+        <details className="technical-footer"><summary>{t('technical')}</summary><div><p>{t(browserMode ? 'browserDisclosure' : 'localDisclosure')}</p><dl><div><dt>{t('appIdentity')}</dt><dd><code dir="ltr">{state.genesis}</code></dd></div>{state.pocket && <div><dt>{t('policyId')}</dt><dd><code dir="ltr">{state.pocket}</code></dd></div>}{state.indexedTip && <div><dt>{t('indexerTip')}</dt><dd><code dir="ltr">{state.indexedTip.block_number} · {state.indexedTip.block_hash}</code></dd></div>}</dl></div></details>
       </main>
-      : <main id="home" className="loading-page">{loadError ? <section className="load-error" role="alert"><h1>{t('loadError')}</h1><p>{localizedError(loadError, t)}</p><button className="primary-button" onClick={() => void refresh()}>{t('retry')}</button><div className="mt-4 flex flex-wrap gap-4 text-sm"><a href={`${window.location.pathname}?register=1`}>{t('shareWalletIdentity')}</a><a href={`${window.location.pathname}?discover=1`}>{t('discoverMyPocket')}</a></div></section> : <div className="startup-loading startup-loading-inline" role="status"><span className="startup-mark" aria-hidden="true"></span><span>{t('loadingState')}</span></div>}</main>}
+      : <main id="home" className="loading-page">{loadError ? <section className="load-error" role="alert"><h1>{t('loadError')}</h1><p>{localizedError(loadError, t)}</p><button className="primary-button" onClick={() => void refresh()}>{t('retry')}</button><div className="mt-4 flex flex-wrap gap-4 text-sm"><a href={`${window.location.pathname}?register=1`}>{t('shareWalletIdentity')}</a><a href={`${window.location.pathname}?discover=1`}>{t('discoverMyPocket')}</a></div></section> : <p role="status">{t('loadingState')}</p>}</main>}
 
-    {state && !state.empty && !state.discovery && !state.connectRequired && !showPocketList && !selectedPocketLoading && !selectedPocketError && (!browserMode || identity) && <footer className="app-footer mx-auto flex w-[min(100%-2rem,64rem)] flex-col justify-between gap-2 pb-6 text-[11px] text-slate-500 sm:flex-row sm:gap-5"><span className="max-w-2xl">{t(browserMode ? 'browserDisclosure' : 'localDisclosure')}</span></footer>}
+    {state && !state.empty && !state.discovery && !state.connectRequired && !showPocketList && !selectedPocketLoading && !selectedPocketError && <footer className="app-footer mx-auto flex w-[min(100%-2rem,64rem)] flex-col justify-between gap-2 pb-6 text-[11px] text-slate-500 sm:flex-row sm:gap-5"><span className="max-w-2xl">{t(browserMode ? 'browserDisclosure' : 'localDisclosure')}</span></footer>}
 
-    {state && <OperationDialog intent={intent} prepared={prepared} pendingSigned={pendingSigned} state={state} identity={identity} delegates={delegates} history={history} recipientAddresses={recipientAddresses} working={working} error={operationError} resumePayment={resumePayment} onPrepare={prepareOperation} onCancelPreparation={cancelPaymentPreparation} onSign={signPrepared} onSubmitSigned={({ transaction, hash }) => submitSigned(transaction, hash)} onDiscardSigned={discardPending} canSubmitSigned={!pudgeActionsDisabled} onConnectSigner={connectExpectedSigner} onClose={closeDialog}/>}
+    {state && <OperationDialog intent={intent} prepared={prepared} pendingSigned={pendingSigned} state={state} identity={identity} delegates={delegates} history={history} recipientAddresses={recipientAddresses} working={working} error={operationError} resumePayment={resumePayment} onPrepare={prepareOperation} onCancelPreparation={cancelPaymentPreparation} onSign={signPrepared} onSubmitSigned={({ transaction, hash }) => submitSigned(transaction, hash)} onDiscardSigned={discardPending} canSubmitSigned={!pudgeActionsDisabled} trialPayment={wallet.usesTrycoveWallet} onConnectSigner={connectExpectedSigner} onClose={closeDialog}/>}
     {editPerson && <EditParticipantDialog participant={editPerson} initial={metadata[editPerson.publicKey]} onClose={() => setEditPerson(null)} onSave={saveName} t={t}/>}
 
     <AlertDialog.Root open={retryDialogOpen} onOpenChange={(open) => { if (!retryBusy) setRetryDialogOpen(open); }}>
@@ -1230,19 +1187,24 @@ function CccSessionBridge() {
   useLayoutEffect(() => {
     wallet.attachConnectorState({
       ready: true,
-      signer: connection.signerInfo?.signer as any,
-      walletName: connection.wallet?.name,
+      signer: trycoveWallet ?? (connection.signerInfo?.signer as any),
+      walletName: trycoveWallet ? 'Trycove temporary wallet' : connection.wallet?.name,
       open: connection.open,
       disconnect: connection.disconnect,
       isOpen: connection.isOpen,
     });
   }, [connection.signerInfo?.signer, connection.wallet?.name, connection.open, connection.disconnect, connection.isOpen]);
-  return <AppRouter/>;
+  return <>
+    {trycoveWallet && window.parent === window && <aside className="announcement" aria-label="Trycove wallet">
+      <a href={trycoveWallet.roomUrl} target="_blank" rel="noreferrer">Open approvals and receipt in Trycove</a>
+    </aside>}
+    <AppRouter/>
+  </>;
 }
 
 const cccClient = new ccc.ClientPublicTestnet({ url: 'https://testnet.ckb.dev/', fallbacks: [] });
 createRoot(document.getElementById('root')!).render(
-  <CccProvider name="QuotaCell" hideKhie defaultClient={cccClient}>
+  <CccProvider name="QuotaCell" defaultClient={cccClient} khieRelayAddress={import.meta.env.VITE_QUOTACELL_KHIE_RELAY_ADDRESS}>
     <CccSessionBridge/>
   </CccProvider>,
 );

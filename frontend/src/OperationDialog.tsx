@@ -27,11 +27,12 @@ type Props = {
   onSubmitSigned: (pending: { transaction: string; hash: string }) => Promise<void>;
   onDiscardSigned: () => void;
   canSubmitSigned: boolean;
+  trialPayment?: boolean;
   onConnectSigner: (expectedPublicKey: string) => Promise<void>;
   onClose: () => void;
 };
 
-export function OperationDialog({ intent, prepared, pendingSigned, state, identity, delegates, history, recipientAddresses, working, error, resumePayment, onPrepare, onCancelPreparation, onSign, onSubmitSigned, onDiscardSigned, canSubmitSigned, onConnectSigner, onClose }: Props) {
+export function OperationDialog({ intent, prepared, pendingSigned, state, identity, delegates, history, recipientAddresses, working, error, resumePayment, onPrepare, onCancelPreparation, onSign, onSubmitSigned, onDiscardSigned, canSubmitSigned, trialPayment=false, onConnectSigner, onClose }: Props) {
   const { t, i18n } = useTranslation();
   const [paymentAmount, setPaymentAmount] = useState('');
   const [depositAmount, setDepositAmount] = useState('');
@@ -57,11 +58,11 @@ export function OperationDialog({ intent, prepared, pendingSigned, state, identi
   }, [intent, state?.closed, t]);
 
   useEffect(() => {
-    setPaymentAmount(''); setDepositAmount(''); setValidation(''); setDetailsOpen(false); setTransactionDetails(null);
+    setPaymentAmount(trialPayment ? '61' : ''); setDepositAmount(''); setValidation(''); setDetailsOpen(false); setTransactionDetails(null);
     preparationRequest.current = null;
     setPaymentRequestBound(false);
     setSavedPayment(null);
-  }, [intent?.operation, intent?.role]);
+  }, [intent?.operation, intent?.role, trialPayment]);
 
   useEffect(() => {
     if (!intent || intent.operation !== 'pay' || !resumePayment || resumePayment.role !== intent.role || !selected || !identity || resumePayment.publicKey.toLowerCase() !== identity.publicKey.toLowerCase()) return;
@@ -184,7 +185,7 @@ export function OperationDialog({ intent, prepared, pendingSigned, state, identi
 
         {!isPrepared && intent && <div className="dialog-form grid gap-3">
           {intent.operation === 'pay' && selected && paymentLimits && <>
-            <label className="field-block grid gap-1.5 text-xs font-semibold text-slate-700">{t('paymentAmount')}<span className="input-unit flex min-w-0 items-center rounded-md border border-slate-300 bg-white focus-within:border-blue focus-within:ring-2 focus-within:ring-blue/20"><input className="h-11 min-w-0 flex-1 rounded-md border-0 bg-transparent px-3 text-base text-ink outline-none" autoFocus inputMode="decimal" value={paymentAmount} disabled={working || paymentRequestBound} onChange={(event) => setPaymentAmount(event.target.value)} placeholder="0"/><i className="px-3 text-xs not-italic text-slate-500">CKB</i></span></label>
+            <label className="field-block grid gap-1.5 text-xs font-semibold text-slate-700">{t('paymentAmount')}<span className="input-unit flex min-w-0 items-center rounded-md border border-slate-300 bg-white focus-within:border-blue focus-within:ring-2 focus-within:ring-blue/20"><input className="h-11 min-w-0 flex-1 rounded-md border-0 bg-transparent px-3 text-base text-ink outline-none" autoFocus={!trialPayment} inputMode="decimal" value={paymentAmount} readOnly={trialPayment} disabled={working || paymentRequestBound} onChange={(event) => setPaymentAmount(event.target.value)} placeholder="0"/><i className="px-3 text-xs not-italic text-slate-500">CKB</i></span></label>
             <section className="grid gap-1 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs">
               <div className="inline-facts flex justify-between gap-3"><span>{t('effectivePaymentLimit')}</span><strong className="text-right tabular-nums">{formatCkb(paymentLimits.effective)} CKB</strong></div>
               <div className="inline-facts flex justify-between gap-3"><span>{t('personalRemaining')}</span><strong className="text-right tabular-nums">{formatCkb(paymentLimits.personal)} CKB</strong></div>
@@ -205,6 +206,7 @@ export function OperationDialog({ intent, prepared, pendingSigned, state, identi
               <p className="m-0 leading-5 text-slate-600">{t('protectedFundingCanExceedAllowance')}</p>
             </section>}
           </>}
+          {intent.operation === 'deposit' && <div className="consequence-box grid gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-xs leading-5 text-amber-950"><p className="m-0 text-amber-950">{t('ckbOnlyDisclosure')}</p><p className="m-0 text-amber-950">{t('recoveryDisclosure')}</p></div>}
           {intent.operation === 'deposit' && state?.closed && <div className="consequence-box rounded-lg border border-amber-200 bg-amber-50 p-3.5"><p className="m-0 text-xs leading-5 text-amber-950">{t('lateDepositConsequences')}</p></div>}
           {intent.operation === 'admin' && <fieldset className="grid gap-2">
             <label className="field-block">{t('increaseShared')}<input inputMode="decimal" value={adminShared} onChange={event => setAdminShared(event.target.value)}/></label>
@@ -213,7 +215,7 @@ export function OperationDialog({ intent, prepared, pendingSigned, state, identi
             {delegates.map((delegate, index) => !delegate.enabled && <label key={delegate.role}><input type="checkbox" checked={Boolean(reactivation & (1 << index))} onChange={event => setReactivation(value => event.target.checked ? value | (1 << index) : value & ~(1 << index))}/> {t('reactivate')} {t(index === 0 ? 'delegateOne' : 'delegateTwo')}</label>)}
           </fieldset>}
           {intent.operation === 'revoke' && selected && <div className="consequence-box rounded-lg border border-line bg-slate-50 p-3.5"><strong className="text-sm font-semibold text-slate-800">{intent.displayName || t(intent.role === 'alice' ? 'delegateOne' : 'delegateTwo')}</strong><p className="my-2 text-xs leading-5 text-slate-600">{t('revokeConsequences')}</p><div className="inline-facts flex justify-between gap-3 border-t border-slate-200 py-2 text-xs text-slate-600"><span>{t('remaining')}</span><strong className="font-semibold tabular-nums text-slate-800">{formatCkb(BigInt(selected.limit) > BigInt(selected.used) ? BigInt(selected.limit) - BigInt(selected.used) : 0n)} CKB</strong></div></div>}
-          {intent.operation === 'close' && <div className="consequence-box rounded-lg border border-line bg-slate-50 p-3.5"><strong className="text-sm font-semibold text-slate-800">{t('closePocket')}</strong><p className="my-2 text-xs leading-5 text-slate-600">{t('closeConsequences')}</p><div className="inline-facts flex justify-between gap-3 border-t border-slate-200 py-2 text-xs text-slate-600"><span>{t('protectedBalance')}</span><strong className="font-semibold tabular-nums text-slate-800">{formatCkb(state?.fundShannons || '0')} CKB</strong></div><div className="inline-facts flex justify-between gap-3 border-t border-slate-200 py-2 text-xs text-slate-600"><span>{t('policyCapacity')}</span><strong className="font-semibold tabular-nums text-slate-800">{formatCkb(state?.policyCapacity || '0')} CKB</strong></div></div>}
+          {intent.operation === 'close' && <div className="consequence-box rounded-lg border border-line bg-slate-50 p-3.5"><strong className="text-sm font-semibold text-slate-800">{t('closePocket')}</strong><p className="my-2 text-xs leading-5 text-slate-600">{t('closeConsequences')}</p><div className="inline-facts flex justify-between gap-3 border-t border-slate-200 py-2 text-xs text-slate-600"><span>{t('protectedBalance')}</span><strong className="font-semibold tabular-nums text-slate-800">{formatCkb(state?.fundShannons || '0')} CKB</strong></div><div className="inline-facts flex justify-between gap-3 border-t border-slate-200 py-2 text-xs text-slate-600"><span>{t('terminalCapacity')}</span><strong className="font-semibold tabular-nums text-slate-800">{formatCkb('13400000000')} CKB</strong></div></div>}
           {intent.operation === 'sweep' && <div className="consequence-box rounded-lg border border-line bg-slate-50 p-3.5"><strong className="text-sm font-semibold text-slate-800">{t('lateFunds')}</strong><div className="inline-facts flex justify-between gap-3 border-t border-slate-200 py-2 text-xs text-slate-600"><span>{t('protectedBalance')}</span><strong className="font-semibold tabular-nums text-slate-800">{formatCkb(state?.fundShannons || '0')} CKB</strong></div></div>}
           {identity && <div className="wallet-review"><span>{t('signer')}</span><code dir="ltr">{shortHash(identity.address, 13, 8)}</code></div>}
           {validation && <p className="form-error rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-xs leading-5 text-red-800" role="alert">{validation}</p>}
@@ -228,7 +230,7 @@ export function OperationDialog({ intent, prepared, pendingSigned, state, identi
           <div className="transaction-facts">
           {intent.operation === 'pay' && <div className="transaction-amount">{paymentAmount} <span>CKB</span></div>}
             {intent.operation === 'deposit' && <div className="inline-facts flex justify-between gap-3 border-b border-slate-100 py-2 text-xs text-slate-600"><span>{t('selectedDeposit')}</span><strong className="font-semibold tabular-nums text-slate-800">{formatCkb(prepared.operationAmount ?? parseCkb(depositAmount))} CKB</strong></div>}
-            {intent.operation === 'close' && <div className="transaction-amount">{formatCkb(state?.fundShannons || '0')} <span>CKB</span></div>}
+            {intent.operation === 'close' && <div className="transaction-amount">{formatCkb(BigInt(state?.fundShannons || '0') + BigInt(prepared.releasedCapacity || '0'))} <span>CKB</span></div>}
             {intent.operation === 'sweep' && <div className="transaction-amount">{formatCkb(state?.fundShannons || '0')} <span>CKB</span></div>}
             {intent.operation === 'pay' && paymentLimits && <section className="grid gap-1 border-y border-slate-100 py-2 text-xs">
               <div className="inline-facts flex justify-between gap-3"><span>{t('effectivePaymentLimit')}</span><strong className="text-right tabular-nums">{formatCkb(paymentLimits.effective)} CKB</strong></div>
@@ -249,7 +251,7 @@ export function OperationDialog({ intent, prepared, pendingSigned, state, identi
             <div className="inline-facts flex justify-between gap-3 border-b border-slate-100 py-2 text-xs text-slate-600"><span>{t('network')}</span><strong className="text-right font-semibold text-slate-800">{networkMode.startsWith('pudge') ? t('networkPudge') : t('networkLocal')}</strong></div>
             <div className="inline-facts flex flex-col gap-1 border-b border-slate-100 py-2 text-xs text-slate-600"><span>{t('signer')}</span><code className="break-all text-slate-800" dir="ltr">{identity?.address || '—'}</code></div>
             {prepared.operationAmount && intent.operation !== 'genesis' && <div>{t('amount')} · {formatCkb(prepared.operationAmount)} CKB</div>}
-            {prepared.releasedCapacity && BigInt(prepared.releasedCapacity) > 0n && <div>{t('policyReleased')} · {formatCkb(prepared.releasedCapacity)} CKB · {t('terminalCapacity')} · {formatCkb(prepared.terminalCapacity || '0')} CKB</div>}
+            {prepared.releasedCapacity && BigInt(prepared.releasedCapacity) > 0n && <div>{t('recoveredAmount')} · {formatCkb(prepared.releasedCapacity)} CKB · {t('terminalCapacity')} · {formatCkb(prepared.terminalCapacity || '0')} CKB</div>}
             {prepared.ownerChangeCapacity && intent.operation !== 'genesis' && <div>{t('ownerChange')} · {formatCkb(prepared.ownerChangeCapacity)} CKB</div>}
             {prepared.adminTerms && <div>{t('increaseShared')} · {formatCkb(prepared.adminTerms.shared)} CKB<br/>{t('delegateOne')} +{formatCkb(prepared.adminTerms.alice)} CKB {Boolean(prepared.adminTerms.mask & 1) && t('reactivate')}<br/>{t('delegateTwo')} +{formatCkb(prepared.adminTerms.ben)} CKB {Boolean(prepared.adminTerms.mask & 2) && t('reactivate')}</div>}
             {pendingSigned && <div className="grid gap-1 border-b border-slate-100 py-2 text-xs"><span className="text-slate-600">{t('txId')}</span><code className="break-all text-slate-800" dir="ltr">{pendingSigned.hash}</code></div>}
@@ -271,7 +273,7 @@ export function OperationDialog({ intent, prepared, pendingSigned, state, identi
           </details>
           {error && <p className="form-error rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-xs leading-5 text-red-800" role="alert">{error}</p>}
           {history.some((item) => item.state === 'uncertain') && <p className="readonly-notice rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900">{t('unresolvedBody')}</p>}
-          <div className="dialog-actions mt-4 flex flex-wrap justify-end gap-2">{pendingSigned ? <><button className="secondary-button" type="button" disabled={working} onClick={onDiscardSigned}>{t('discardSignature')}</button><button className="primary-button" type="button" disabled={working || !canSubmitSigned} onClick={() => void onSubmitSigned(pendingSigned)}>{working ? t('submitting') : intent.operation === 'pay' ? t('sendToPudge') : title}</button></> : <>{intent.operation === 'pay' && paymentRequestBound && (savedPayment || resumePayment) && <button className="text-button" type="button" disabled={working} onClick={() => void discardPreparation()}>{t('discardUnsignedPreparation')}</button>}<Dialog.Close asChild><button className="secondary-button" type="button" disabled={working}>{t('cancel')}</button></Dialog.Close><button className="primary-button" type="button" disabled={working || readOnly || prepareOnly || !signerMatches} onClick={() => void onSign(prepared)}>{working ? t('walletApproval') : prepareOnly ? t('signingDisabled') : networkMode === 'pudge-browser' ? intent.operation === 'pay' ? t('signAndSendPayment') : title : t('continueWallet')} <span aria-hidden="true">→</span></button></>}</div>
+          <div className="dialog-actions mt-4 flex flex-wrap justify-end gap-2">{pendingSigned ? <><button className="secondary-button" type="button" disabled={working} onClick={onDiscardSigned}>{t('discardSignature')}</button><button className="primary-button" type="button" disabled={working || !canSubmitSigned} onClick={() => void onSubmitSigned(pendingSigned)}>{working ? t('submitting') : intent.operation === 'pay' ? t('sendToPudge') : title}</button></> : <>{intent.operation === 'pay' && paymentRequestBound && (savedPayment || resumePayment) && <button className="text-button" type="button" disabled={working} onClick={() => void discardPreparation()}>{t('discardUnsignedPreparation')}</button>}<Dialog.Close asChild><button className="secondary-button" type="button" disabled={working}>{t('cancel')}</button></Dialog.Close><button className="primary-button" type="button" disabled={working || readOnly || prepareOnly || !signerMatches} onClick={() => void onSign(prepared)}>{working ? t(trialPayment ? 'trycoveWalletApproval' : 'walletApproval') : prepareOnly ? t('signingDisabled') : networkMode === 'pudge-browser' ? intent.operation === 'pay' ? t('signAndSendPayment') : title : t('continueWallet')} <span aria-hidden="true">→</span></button></>}</div>
         </div>}
       </Dialog.Content>
     </Dialog.Portal>
