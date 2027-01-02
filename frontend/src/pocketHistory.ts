@@ -32,7 +32,7 @@ async function indexedHits(script: Script, scriptType: 'type' | 'lock', end: str
   throw new Error('Pudge history exceeded its page limit');
 }
 
-function classify(tx: Raw, previousPolicy: string | undefined, policyIndex: number, policyInputIndex: number, fundIn: bigint, fundOut: bigint): Pick<HistoryItem, 'operation' | 'actor' | 'actorRole' | 'amount' | 'recipient'> {
+export function classify(tx: Raw, previousPolicy: string | undefined, policyIndex: number, policyInputIndex: number, fundIn: bigint, fundOut: bigint): Pick<HistoryItem, 'operation' | 'actor' | 'actorRole' | 'amount' | 'recipient'> {
   const next = tx.outputs_data[policyIndex];
   const unclassified = { operation: 'unknown', actor: '', amount: '0', recipient: '' };
   if (policyIndex === -1 && policyInputIndex === -1 && fundIn === 0n && fundOut > 0n) {
@@ -64,6 +64,9 @@ function classify(tx: Raw, previousPolicy: string | undefined, policyIndex: numb
   const owner = active(previousPolicy) ? '0x' + previousPolicy.slice(252, 318) : '';
   if (owner && active(next) && /^0x5143413103ff0000[0-9a-f]{2}$/.test(action || '') && fundIn === 0n && fundOut === 0n) {
     return { ...unclassified, operation: 'revoke', actorRole: 'owner', actor: owner };
+  }
+  if (owner && terminal(next) && action === '0x5143413104ff0000' && fundIn === 0n && fundOut === 0n) {
+    return { ...unclassified, operation: 'close', actorRole: 'owner', actor: owner };
   }
   const payout = tx.outputs[1];
   const ownerArgs = owner ? hashCkb(owner).slice(0, 42) : previousPolicy.slice(18);
